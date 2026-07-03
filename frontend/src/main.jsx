@@ -27,8 +27,16 @@ const apiBase = "";
 const isAdminPort = window.location.pathname.startsWith("/admin");
 
 if ("serviceWorker" in navigator) {
+  let serviceWorkerRefreshing = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (serviceWorkerRefreshing) return;
+    serviceWorkerRefreshing = true;
+    window.location.reload();
+  });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js")
+      .then((registration) => registration.update())
+      .catch(() => {});
   });
 }
 
@@ -194,6 +202,7 @@ function ChatApp() {
   const [online, setOnline] = useState([]);
   const [conversations, setConversations] = useState([]);
   const [groups, setGroups] = useState([]);
+  const [bootLoading, setBootLoading] = useState(false);
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [activeId, setActiveId] = useState(null);
   const [active, setActive] = useState(null);
@@ -216,7 +225,9 @@ function ChatApp() {
 
   useEffect(() => {
     if (!session) return;
-    refreshBase(session.token, setUsers, setConversations, setGroups, setActiveId);
+    setBootLoading(true);
+    refreshBase(session.token, setUsers, setConversations, setGroups)
+      .finally(() => setBootLoading(false));
     const next = io("/", { auth: { token: session.token } });
     next.on("presence:update", setOnline);
     next.on("message:new", (message) => {
@@ -264,6 +275,17 @@ function ChatApp() {
   }, []);
 
   if (!session) return <Login onLogin={setSession} />;
+
+  if (bootLoading) {
+    return (
+      <main className="loading-shell">
+        <div>
+          <h1>VyChat Small</h1>
+          <p>Carregando conversas...</p>
+        </div>
+      </main>
+    );
+  }
 
   const onlineIds = new Set(online.map((user) => user.id));
 
@@ -389,6 +411,24 @@ function formatDuration(totalSeconds = 0) {
   const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
   const seconds = Math.floor(totalSeconds % 60).toString().padStart(2, "0");
   return `${minutes}:${seconds}`;
+}
+
+function getSupportedAudioMimeType() {
+  if (!window.MediaRecorder?.isTypeSupported) return "";
+  return [
+    "audio/mp4",
+    "audio/aac",
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/ogg;codecs=opus"
+  ].find((type) => MediaRecorder.isTypeSupported(type)) || "";
+}
+
+function audioExtension(mimeType = "") {
+  if (mimeType.includes("mp4")) return "m4a";
+  if (mimeType.includes("aac")) return "aac";
+  if (mimeType.includes("ogg")) return "ogg";
+  return "webm";
 }
 
 function ProfileModal({ token, user, onClose, onSaved }) {
@@ -684,12 +724,14 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
 
   async function toggleRecording() {
     if (recording) {
+      recorderRef.current?.requestData?.();
       recorderRef.current?.stop();
       return;
     }
     clearAudioDraft();
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    const recorder = new MediaRecorder(stream);
+    const mimeType = getSupportedAudioMimeType();
+    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
     recorder.stream = stream;
     audioChunksRef.current = [];
     recorderRef.current = recorder;
@@ -700,13 +742,19 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
       setRecording(false);
       clearInterval(recordingTimerRef.current);
       stream.getTracks().forEach((track) => track.stop());
-      const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
-      const file = new File([blob], `audio-${Date.now()}.webm`, { type: blob.type });
+      if (audioChunksRef.current.length === 0) {
+        setRecordingSeconds(0);
+        recordingSecondsRef.current = 0;
+        return;
+      }
+      const type = recorder.mimeType || mimeType || "audio/webm";
+      const blob = new Blob(audioChunksRef.current, { type });
+      const file = new File([blob], `audio-${Date.now()}.${audioExtension(type)}`, { type: blob.type });
       setAudioDraft({ file, url: URL.createObjectURL(blob), seconds: recordingSecondsRef.current || 1 });
       setRecordingSeconds(0);
       recordingSecondsRef.current = 0;
     };
-    recorder.start();
+    recorder.start(1000);
     setRecordingSeconds(0);
     recordingSecondsRef.current = 0;
     recordingTimerRef.current = setInterval(() => {
@@ -1252,7 +1300,6 @@ async function refreshBase(token, setUsers, setConversations, setGroups, setActi
   setUsers(usersData.users);
   setConversations(conversationsData.conversations);
   setGroups(conversationsData.groups || []);
-  setActiveId((current) => current || conversationsData.conversations[0]?.id || null);
 }
 
 createRoot(document.getElementById("root")).render(isAdminPort ? <AdminApp /> : <ChatApp />);
