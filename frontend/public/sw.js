@@ -1,4 +1,4 @@
-const CACHE_NAME = "vychat-small-v5";
+const CACHE_NAME = "vychat-small-v6";
 const APP_SHELL = ["/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {

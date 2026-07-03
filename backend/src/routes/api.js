@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import express from "express";
 import multer from "multer";
 import bcrypt from "bcryptjs";
@@ -168,12 +169,13 @@ export function apiRouter(io) {
   router.post("/conversations/:id/messages", authenticate, upload.array("attachments", 10), (req, res) => {
     const conversation = getConversation(req.params.id, req.user.id);
     if (!conversation) return res.status(404).json({ error: "Conversa não encontrada." });
+    const attachments = uniqueUploadedFiles(req.files || []);
     const message = createMessage({
       conversationId: req.params.id,
       senderId: req.user.id,
       content: req.body.content || "",
       replyToMessageId: req.body.replyToMessageId || null,
-      attachments: req.files || []
+      attachments
     });
     io.to(req.params.id).emit("message:new", message);
     res.status(201).json({ message });
@@ -204,4 +206,32 @@ export function apiRouter(io) {
   });
 
   return router;
+}
+
+function uniqueUploadedFiles(files = []) {
+  const seen = new Set();
+  const unique = [];
+
+  for (const file of files) {
+    let key = `${file.originalname}:${file.size}:${file.mimetype}`;
+    try {
+      key = crypto.createHash("sha256").update(fs.readFileSync(file.path)).digest("hex");
+    } catch {
+      // Mantem a chave por metadados se o arquivo nao puder ser lido.
+    }
+
+    if (seen.has(key)) {
+      try {
+        fs.rmSync(file.path, { force: true });
+      } catch {
+        // Se a limpeza falhar, a mensagem ainda deve ser criada sem o anexo duplicado.
+      }
+      continue;
+    }
+
+    seen.add(key);
+    unique.push(file);
+  }
+
+  return unique;
 }

@@ -450,33 +450,6 @@ function formatDuration(totalSeconds = 0) {
 }
 
 function createAudioRecorder(stream) {
-  if (window.MediaRecorder) {
-    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-    const candidates = isSafari
-      ? ["audio/mp4", "audio/aac", "audio/webm;codecs=opus", "audio/webm"]
-      : [
-      "audio/webm;codecs=opus",
-      "audio/webm",
-      "audio/ogg;codecs=opus",
-      "audio/mp4",
-      "audio/aac"
-    ];
-    const supported = window.MediaRecorder.isTypeSupported
-      ? candidates.filter((type) => MediaRecorder.isTypeSupported(type))
-      : [];
-    for (const mimeType of supported) {
-      try {
-        return { recorder: new MediaRecorder(stream, { mimeType }), mimeType };
-      } catch {
-        // Alguns navegadores anunciam suporte, mas rejeitam no construtor.
-      }
-    }
-    try {
-      return { recorder: new MediaRecorder(stream), mimeType: "" };
-    } catch {
-      // Fallback abaixo grava WAV via Web Audio API.
-    }
-  }
   return { recorder: createWavRecorder(stream), mimeType: "audio/wav" };
 }
 
@@ -784,6 +757,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
   const recordingTimerRef = useRef(null);
   const recordingSecondsRef = useRef(0);
   const audioChunksRef = useRef([]);
+  const lastPasteRef = useRef({ signature: "", time: 0 });
   const directPeer = conversation?.type === "direct"
     ? conversation.members.find((member) => member.id !== currentUser.id) || conversation.members[0]
     : null;
@@ -919,7 +893,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
       const detail = error?.name || error?.message;
       setRecordingError(error?.name === "NotAllowedError"
         ? "Permissão do microfone negada."
-        : `Não foi possível acessar o microfone${detail ? ` (${detail})` : ""}.`);
+        : `Não foi possível iniciar a gravação${detail ? ` (${detail})` : ""}.`);
     }
   }
 
@@ -932,6 +906,13 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
     if (uploading || recording) return;
     const pastedFiles = filesFromClipboard(event.clipboardData);
     if (pastedFiles.length === 0) return;
+    const signature = pastedFiles.map((file) => `${file.name}:${file.size}:${file.type}`).join("|");
+    const now = Date.now();
+    if (lastPasteRef.current.signature === signature && now - lastPasteRef.current.time < 1000) {
+      event.preventDefault();
+      return;
+    }
+    lastPasteRef.current = { signature, time: now };
     event.preventDefault();
     setFiles((current) => [...current, ...pastedFiles]);
   }
