@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import bcrypt from "bcryptjs";
 import { v4 as uuid } from "uuid";
 import { db, messagePublic, userPublic } from "./database.js";
@@ -50,15 +51,45 @@ export function deleteUser(id) {
   if (!current) return null;
   const activeAdmins = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND active = 1 AND deleted_at IS NULL").get().count;
   if (current.role === "admin" && activeAdmins <= 1) return { error: "Não é permitido apagar o último admin ativo." };
-  db.prepare(`
-    UPDATE users
-    SET active = 0,
-        role = 'user',
-        username = ?,
-        display_name = 'Usuário removido',
-        deleted_at = CURRENT_TIMESTAMP
-    WHERE id = ?
-  `).run(`${current.username}__deleted__${current.id.slice(0, 8)}`, id);
+  const directConversations = db.prepare(`
+    SELECT c.id
+    FROM conversations c
+    JOIN conversation_members cm ON cm.conversation_id = c.id
+    WHERE c.type = 'direct' AND cm.user_id = ?
+  `).all(id);
+  const directConversationIds = directConversations.map((row) => row.id);
+  const directAttachments = directConversationIds.length
+    ? db.prepare(`
+        SELECT a.path
+        FROM attachments a
+        JOIN messages m ON m.id = a.message_id
+        WHERE m.conversation_id IN (${directConversationIds.map(() => "?").join(",")})
+      `).all(...directConversationIds)
+    : [];
+
+  const tx = db.transaction(() => {
+    if (directConversationIds.length) {
+      db.prepare(`DELETE FROM conversations WHERE id IN (${directConversationIds.map(() => "?").join(",")})`).run(...directConversationIds);
+    }
+    db.prepare(`
+      UPDATE users
+      SET active = 0,
+          role = 'user',
+          username = ?,
+          display_name = 'Usuário removido',
+          deleted_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(`${current.username}__deleted__${current.id.slice(0, 8)}`, id);
+  });
+  tx();
+  directAttachments.forEach((file) => {
+    if (!file.path) return;
+    try {
+      fs.rmSync(file.path, { force: true });
+    } catch {
+      // O banco já foi limpo; falha de arquivo não deve bloquear a remoção da conta.
+    }
+  });
   return { ok: true };
 }
 
@@ -70,6 +101,14 @@ export function listConversationsForUser(userId) {
     FROM conversations c
     JOIN conversation_members cm ON cm.conversation_id = c.id
     WHERE cm.user_id = ?
+      AND NOT EXISTS (
+        SELECT 1
+        FROM conversation_members dcm
+        JOIN users du ON du.id = dcm.user_id
+        WHERE dcm.conversation_id = c.id
+          AND c.type = 'direct'
+          AND du.deleted_at IS NOT NULL
+      )
     ORDER BY c.created_at DESC
   `).all(userId);
 
@@ -141,10 +180,18 @@ export function getConversation(id, userId) {
     SELECT c.* FROM conversations c
     JOIN conversation_members cm ON cm.conversation_id = c.id
     WHERE c.id = ? AND cm.user_id = ?
+      AND NOT EXISTS (
+        SELECT 1
+        FROM conversation_members dcm
+        JOIN users du ON du.id = dcm.user_id
+        WHERE dcm.conversation_id = c.id
+          AND c.type = 'direct'
+          AND du.deleted_at IS NOT NULL
+      )
   `).get(id, userId);
   if (!row) return null;
   const members = db.prepare(`
-    SELECT u.id, u.username, u.display_name, u.avatar_url, u.role, u.active, u.auth_provider
+    SELECT u.id, u.username, u.display_name, u.avatar_url, u.role, u.active, u.auth_provider, u.deleted_at
       , cm.role AS group_role
     FROM users u
     JOIN conversation_members cm ON cm.user_id = u.id

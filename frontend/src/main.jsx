@@ -202,7 +202,6 @@ function ChatApp() {
   const [floating, setFloating] = useState([]);
   const [groupModal, setGroupModal] = useState(false);
   const [profileModal, setProfileModal] = useState(false);
-  const autoOpenRef = useRef(false);
   const activeIdRef = useRef(null);
 
   useEffect(() => {
@@ -236,29 +235,33 @@ function ChatApp() {
   useEffect(() => {
     if (!session || !activeId) return;
     api(`/api/conversations/${activeId}`, { headers: authHeaders(session.token) }).then((data) => {
+      if (data.conversation?.type === "direct" && data.conversation.members.some((member) => member.deletedAt)) {
+        setActiveId(null);
+        setActive(null);
+        setMessages([]);
+        return;
+      }
       setActive(data.conversation);
       setMessages(data.messages);
       setUnread((current) => ({ ...current, [activeId]: 0 }));
       socket?.emit("conversation:join", { conversationId: activeId });
+    }).catch(() => {
+      setActiveId(null);
+      setActive(null);
+      setMessages([]);
     });
   }, [session, activeId, socket]);
 
   useEffect(() => {
-    if (!session || activeId || autoOpenRef.current) return;
-    const otherUser = users.find((user) => user.id !== session.user.id);
-    if (!otherUser) return;
-    autoOpenRef.current = true;
-    api("/api/conversations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders(session.token) },
-      body: JSON.stringify({ type: "direct", directUserId: otherUser.id })
-    }).then((data) => {
-      setConversations((current) => [data.conversation, ...current.filter((c) => c.id !== data.conversation.id)]);
-      setActiveId(data.conversation.id);
-    }).catch(() => {
-      autoOpenRef.current = false;
-    });
-  }, [session, users, activeId]);
+    function onKeyDown(event) {
+      if (event.key !== "Escape") return;
+      setActiveId(null);
+      setActive(null);
+      setMessages([]);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   if (!session) return <Login onLogin={setSession} />;
 
@@ -632,8 +635,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
       <section className="empty-state">
         <div>
           <h2>VyChat Small</h2>
-          <p>Escolha um usuário na lateral para abrir uma conversa direta, ou crie um grupo.</p>
-          <p>Para testar agora: entre como <strong>usuario1</strong> em uma aba e <strong>usuario2</strong> em outra. Senha: <strong>123456</strong>.</p>
+          <p>Selecione uma pessoa ou grupo para iniciar uma conversa.</p>
         </div>
       </section>
     );
