@@ -83,6 +83,10 @@ tailscale ip -4
 
 Se quiser publicar via Tailscale Serve/Funnel, encaminhe apenas a porta do app. Exemplo: HTTPS público do Funnel apontando para `http://localhost:3000`.
 
+## PWA
+
+O frontend inclui manifest e service worker. Em `localhost` ou via HTTPS pelo Tailscale Funnel, o navegador pode oferecer a instalação do VyChat Small como aplicativo.
+
 ## Serviço systemd
 
 Copie o projeto para `/opt/chat-empresa` ou ajuste `WorkingDirectory` e `ExecStart` em `systemd/chat-empresa.service`.
@@ -109,6 +113,7 @@ sudo systemctl status chat-empresa
 - Janelas flutuantes de conversa.
 - Chamadas de voz WebRTC com sinalização via Socket.IO.
 - Painel admin em `/admin` para usuários e senhas.
+- PWA instalável pelo navegador.
 - SQLite inicial com camada pronta para migração futura para PostgreSQL.
 
 ## Observações

@@ -1,6 +1,7 @@
 :root {
   color-scheme: dark;
   font-family: Arial, Helvetica, sans-serif;
+  font-size: 17px;
   background: #000;
   color: #e9edef;
   --panel: #050607;
@@ -32,8 +33,8 @@ button {
   background: transparent;
   color: #9aa7b4;
   border-radius: 8px;
-  min-height: 36px;
-  min-width: 36px;
+  min-height: 42px;
+  min-width: 42px;
   padding: 0;
   display: inline-grid;
   place-items: center;
@@ -93,8 +94,8 @@ select {
 }
 
 .icon {
-  min-width: 38px;
-  width: 38px;
+  min-width: 44px;
+  width: 44px;
 }
 
 .eyebrow {
@@ -149,7 +150,7 @@ select {
 .app-shell {
   height: 100vh;
   display: grid;
-  grid-template-columns: 430px minmax(0, 1fr);
+  grid-template-columns: clamp(330px, 18vw, 390px) minmax(0, 1fr);
   overflow: hidden;
   background: #000;
 }
@@ -176,9 +177,9 @@ select {
 
 .mini-avatar,
 .avatar.mini {
-  width: 32px;
-  height: 32px;
-  font-size: 0.8rem;
+  width: 38px;
+  height: 38px;
+  font-size: 0.9rem;
 }
 
 .sidebar {
@@ -186,12 +187,12 @@ select {
   background: var(--panel);
   border-right: 1px solid var(--line);
   display: grid;
-  grid-template-rows: 76px 56px minmax(0, 1fr);
+  grid-template-rows: 88px 68px minmax(0, 1fr);
 }
 
 .brand {
-  height: 76px;
-  padding: 0 20px;
+  height: 88px;
+  padding: 0 22px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -208,19 +209,19 @@ select {
 }
 
 .product-mark {
-  width: 34px;
-  height: 34px;
+  width: 42px;
+  height: 42px;
   border-radius: 9px;
   display: grid;
   place-items: center;
   background: var(--blue);
   color: #031225;
   font-weight: 900;
-  font-size: 0.82rem;
+  font-size: 0.88rem;
 }
 
 .brand h1 {
-  font-size: 1.18rem;
+  font-size: 1.3rem;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -235,21 +236,21 @@ select {
 }
 
 .avatar-button {
-  min-width: 36px;
-  min-height: 36px;
-  width: 36px;
-  height: 36px;
+  min-width: 42px;
+  min-height: 42px;
+  width: 42px;
+  height: 42px;
   padding: 0;
   border-radius: 10px;
 }
 
 .search-box {
-  margin: 10px 14px 8px;
-  height: 40px;
+  margin: 12px 16px 10px;
+  height: 48px;
   border-radius: 6px;
   background: var(--panel-2);
   display: grid;
-  grid-template-columns: 38px 1fr;
+  grid-template-columns: 44px 1fr;
   align-items: center;
   color: var(--muted);
   min-width: 0;
@@ -257,9 +258,9 @@ select {
 
 .search-box input {
   background: transparent;
-  min-height: 40px;
+  min-height: 48px;
   padding-left: 0;
-  font-size: 0.86rem;
+  font-size: 0.95rem;
 }
 
 .list-group-label {
@@ -275,12 +276,12 @@ select {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  padding: 10px 12px 8px;
+  padding: 12px 16px 10px;
 }
 
 .list-switch button {
   min-width: 0;
-  min-height: 34px;
+  min-height: 42px;
   border-radius: 6px;
   background: var(--panel-2);
   color: var(--muted);
@@ -301,22 +302,22 @@ select {
 .list-stack {
   height: 100%;
   overflow: auto;
-  padding: 0 10px 12px;
+  padding: 0 14px 14px;
 }
 
 .list-item {
   width: 100%;
-  min-height: 64px;
+  min-height: 74px;
   border-radius: 8px;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   text-align: left;
   color: #e9edef;
   border: 1px solid transparent;
-  padding: 0 10px 0 8px;
-  margin-bottom: 6px;
+  padding: 0 14px 0 12px;
+  margin-bottom: 8px;
 }
 
 .list-item:hover {
@@ -331,9 +332,9 @@ select {
 }
 
 .list-item .avatar {
-  width: 42px;
-  height: 42px;
-  font-size: 0.82rem;
+  width: 46px;
+  height: 46px;
+  font-size: 0.92rem;
 }
 
 .list-item strong,
@@ -345,12 +346,13 @@ select {
 }
 
 .list-item strong {
-  font-size: 0.9rem;
+  font-size: 1.02rem;
 }
 
 .list-item small {
   color: var(--muted);
-  margin-top: 3px;
+  margin-top: 5px;
+  font-size: 0.9rem;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -395,7 +397,7 @@ select {
 .chat {
   min-width: 0;
   display: grid;
-  grid-template-rows: 76px minmax(0, 1fr) auto auto;
+  grid-template-rows: 88px minmax(0, 1fr) auto auto;
   background: #000;
   position: relative;
   height: 100vh;
@@ -405,7 +407,7 @@ select {
 .chat::before {
   content: "";
   position: absolute;
-  inset: 76px 0 0;
+  inset: 88px 0 0;
   background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.014) 1px, transparent 1px);
   background-size: 36px 36px;
   opacity: 0.55;
@@ -419,18 +421,18 @@ select {
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) auto;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
-  padding: 0 24px;
+  gap: 18px;
+  padding: 0 28px;
   min-width: 0;
   overflow: hidden;
 }
 
 .chat-avatar {
-  width: 42px;
-  height: 42px;
-  font-size: 0.86rem;
+  width: 54px;
+  height: 54px;
+  font-size: 1rem;
   overflow: hidden;
 }
 
@@ -441,7 +443,7 @@ select {
 }
 
 .chat-header h2 {
-  font-size: 1.02rem;
+  font-size: 1.16rem;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -453,7 +455,7 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 9px;
-  font-size: 0.78rem;
+  font-size: 0.92rem;
   overflow: hidden;
 }
 
@@ -466,7 +468,53 @@ select {
 
 .header-actions {
   display: flex;
-  gap: 5px;
+  gap: 8px;
+  align-items: center;
+}
+
+.incoming-call {
+  min-height: 44px;
+  padding: 0 6px 0 14px;
+  border-radius: 8px;
+  background: #071321;
+  border: 1px solid #1d4f93;
+  color: #eef6ff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.incoming-call span {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.incoming-call button {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 7px;
+}
+
+.call-accept {
+  background: #1f7a3d;
+  color: #effff4;
+}
+
+.call-accept:hover {
+  background: #2e9950;
+  color: #fff;
+}
+
+.call-decline {
+  background: #7e1f2b;
+  color: #fff1f3;
+}
+
+.call-decline:hover {
+  background: #a12d3a;
+  color: #fff;
 }
 
 .dot,
@@ -491,21 +539,21 @@ select {
   position: relative;
   z-index: 1;
   overflow: auto;
-  padding: 22px clamp(28px, 6vw, 96px) 18px;
+  padding: 30px clamp(42px, 7vw, 130px) 22px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 6px;
   min-height: 0;
 }
 
 .message {
   position: relative;
   width: fit-content;
-  max-width: min(620px, 62%);
+  max-width: min(760px, 66%);
   background: #0d1218;
   color: #e9edef;
   border-radius: 7px;
-  padding: 7px 64px 8px 10px;
+  padding: 10px 78px 10px 12px;
   border: 1px solid rgba(255, 255, 255, 0.035);
   overflow-wrap: anywhere;
 }
@@ -518,7 +566,7 @@ select {
 .message > strong {
   display: block;
   color: #91bdff;
-  font-size: 0.78rem;
+  font-size: 0.9rem;
   margin-bottom: 2px;
 }
 
@@ -530,7 +578,7 @@ select {
   margin: 0;
   white-space: pre-wrap;
   line-height: 1.35;
-  font-size: 0.92rem;
+  font-size: 1.02rem;
 }
 
 .message blockquote {
@@ -547,7 +595,7 @@ select {
   position: absolute;
   right: 8px;
   bottom: 5px;
-  font-size: 0.68rem;
+  font-size: 0.78rem;
   white-space: nowrap;
 }
 
@@ -758,20 +806,20 @@ select {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 42px 42px;
-  gap: 10px;
+  grid-template-columns: 50px minmax(0, 1fr) 50px 50px;
+  gap: 12px;
   align-items: center;
-  min-height: 68px;
-  padding: 10px 18px;
+  min-height: 78px;
+  padding: 12px 22px;
   background: var(--panel);
   border-top: 1px solid var(--line);
 }
 
 .composer input {
-  min-height: 44px;
+  min-height: 52px;
   border-radius: 7px;
   background: var(--panel-2);
-  font-size: 0.92rem;
+  font-size: 1rem;
 }
 
 .recording-button {
@@ -1091,8 +1139,8 @@ select {
   }
 
   .composer {
-    grid-template-columns: 34px 34px 34px 1fr 34px 34px;
-    padding: 8px;
+    grid-template-columns: 42px minmax(0, 1fr) 42px 42px;
+    padding: 10px;
   }
 
   .admin-grid {

@@ -25,6 +25,12 @@ import "./styles.css";
 const apiBase = "";
 const isAdminPort = window.location.pathname.startsWith("/admin");
 
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
 function authHeaders(token) {
   return { Authorization: `Bearer ${token}` };
 }
@@ -1015,29 +1021,32 @@ function VoiceCall({ socket, currentUser, conversation, users, call, setCall }) 
   const pcRef = useRef(null);
   const streamRef = useRef(null);
   const remoteAudio = useRef(null);
+  const pendingIceRef = useRef([]);
   const target = conversation.members.find((member) => member.id !== currentUser.id);
 
   useEffect(() => {
     if (!socket) return;
-    socket.on("call:offer", async ({ fromUser, offer }) => {
-      const pc = await createPeer(socket, fromUser.id, remoteAudio, streamRef);
-      await pc.setRemoteDescription(offer);
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      socket.emit("call:answer", { toUserId: fromUser.id, answer });
-      pcRef.current = pc;
-      setCall({ active: true, peer: fromUser });
+    socket.on("call:offer", ({ fromUser, offer }) => {
+      if (fromUser.id !== target?.id) return;
+      setCall({ incoming: true, peer: fromUser, offer });
     });
     socket.on("call:answer", async ({ answer }) => pcRef.current?.setRemoteDescription(answer));
-    socket.on("call:ice-candidate", async ({ candidate }) => candidate && pcRef.current?.addIceCandidate(candidate));
-    socket.on("call:end", end);
+    socket.on("call:ice-candidate", async ({ candidate }) => {
+      if (!candidate) return;
+      if (pcRef.current) {
+        await pcRef.current.addIceCandidate(candidate);
+      } else {
+        pendingIceRef.current.push(candidate);
+      }
+    });
+    socket.on("call:end", () => cleanup(false));
     return () => {
       socket.off("call:offer");
       socket.off("call:answer");
       socket.off("call:ice-candidate");
       socket.off("call:end");
     };
-  }, [socket, conversation.id]);
+  }, [socket, conversation.id, target?.id]);
 
   async function start() {
     if (!target) return;
@@ -1049,19 +1058,51 @@ function VoiceCall({ socket, currentUser, conversation, users, call, setCall }) 
     setCall({ active: true, peer: target });
   }
 
-  function end() {
-    if (target) socket?.emit("call:end", { toUserId: target.id });
+  async function accept() {
+    if (!call?.incoming || !call.peer || !call.offer) return;
+    const pc = await createPeer(socket, call.peer.id, remoteAudio, streamRef);
+    await pc.setRemoteDescription(call.offer);
+    for (const candidate of pendingIceRef.current) {
+      await pc.addIceCandidate(candidate);
+    }
+    pendingIceRef.current = [];
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    socket.emit("call:answer", { toUserId: call.peer.id, answer });
+    pcRef.current = pc;
+    setCall({ active: true, peer: call.peer });
+  }
+
+  function reject() {
+    if (call?.peer) socket?.emit("call:end", { toUserId: call.peer.id });
+    cleanup(false);
+  }
+
+  function cleanup(notify = true) {
+    if (notify && call?.peer) socket?.emit("call:end", { toUserId: call.peer.id });
     pcRef.current?.close();
     streamRef.current?.getTracks().forEach((track) => track.stop());
     pcRef.current = null;
     streamRef.current = null;
+    pendingIceRef.current = [];
     setCall(null);
   }
 
   return (
     <>
       <audio ref={remoteAudio} autoPlay />
-      {call?.active ? <button title="Encerrar chamada" onClick={end}><PhoneOff size={18} /></button> : <button title="Chamada de voz" onClick={start}><Phone size={18} /></button>}
+      {call?.incoming && (
+        <div className="incoming-call">
+          <span>{call.peer.displayName} está ligando</span>
+          <button className="call-accept" title="Aceitar ligação" onClick={accept}><Phone size={18} /></button>
+          <button className="call-decline" title="Recusar ligação" onClick={reject}><PhoneOff size={18} /></button>
+        </div>
+      )}
+      {call?.active ? (
+        <button title="Encerrar chamada" onClick={() => cleanup(true)}><PhoneOff size={18} /></button>
+      ) : (
+        <button title="Chamada de voz" onClick={start} disabled={call?.incoming}><Phone size={18} /></button>
+      )}
     </>
   );
 }
