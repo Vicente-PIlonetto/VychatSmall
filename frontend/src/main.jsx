@@ -382,6 +382,12 @@ function fileToDataUrl(file) {
   });
 }
 
+function formatDuration(totalSeconds = 0) {
+  const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
+  const seconds = Math.floor(totalSeconds % 60).toString().padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
 function ProfileModal({ token, user, onClose, onSaved }) {
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || "");
   const [avatarFile, setAvatarFile] = useState(null);
@@ -588,6 +594,9 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
   const [editing, setEditing] = useState(null);
   const [call, setCall] = useState(null);
   const [recording, setRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [audioDraft, setAudioDraft] = useState(null);
+  const [uploading, setUploading] = useState(false);
   const [joinRequests, setJoinRequests] = useState([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
@@ -595,6 +604,8 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
   const [messageSearch, setMessageSearch] = useState("");
   const fileRef = useRef(null);
   const recorderRef = useRef(null);
+  const recordingTimerRef = useRef(null);
+  const recordingSecondsRef = useRef(0);
   const audioChunksRef = useRef([]);
   const directPeer = conversation?.type === "direct"
     ? conversation.members.find((member) => member.id !== currentUser.id) || conversation.members[0]
@@ -610,6 +621,12 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
       .catch(() => setJoinRequests([]));
   }, [conversation?.id, conversation?.type, conversation?.createdBy, currentUser.id, token]);
 
+  useEffect(() => () => {
+    clearInterval(recordingTimerRef.current);
+    recorderRef.current?.stream?.getTracks().forEach((track) => track.stop());
+    if (audioDraft?.url) URL.revokeObjectURL(audioDraft.url);
+  }, [audioDraft?.url]);
+
   if (!conversation) {
     return (
       <section className="empty-state">
@@ -624,30 +641,43 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
 
   async function send(event) {
     event.preventDefault();
-    if (!content.trim() && files.length === 0) return;
+    if (uploading) return;
+    if (!content.trim() && files.length === 0 && !audioDraft) return;
     if (editing) {
-      await api(`/api/messages/${editing.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", ...authHeaders(token) },
-        body: JSON.stringify({ content })
-      });
-      setEditing(null);
-      setContent("");
+      setUploading(true);
+      try {
+        await api(`/api/messages/${editing.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", ...authHeaders(token) },
+          body: JSON.stringify({ content })
+        });
+        setEditing(null);
+        setContent("");
+      } finally {
+        setUploading(false);
+      }
       return;
     }
     const body = new FormData();
     body.append("content", content);
     if (replyTo) body.append("replyToMessageId", replyTo.id);
     files.forEach((file) => body.append("attachments", file));
-    await api(`/api/conversations/${conversation.id}/messages`, {
-      method: "POST",
-      headers: authHeaders(token),
-      body
-    });
-    setContent("");
-    setFiles([]);
-    setReplyTo(null);
-    if (fileRef.current) fileRef.current.value = "";
+    if (audioDraft?.file) body.append("attachments", audioDraft.file);
+    setUploading(true);
+    try {
+      await api(`/api/conversations/${conversation.id}/messages`, {
+        method: "POST",
+        headers: authHeaders(token),
+        body
+      });
+      setContent("");
+      setFiles([]);
+      setReplyTo(null);
+      clearAudioDraft();
+      if (fileRef.current) fileRef.current.value = "";
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function toggleRecording() {
@@ -655,31 +685,54 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
       recorderRef.current?.stop();
       return;
     }
+    clearAudioDraft();
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     const recorder = new MediaRecorder(stream);
+    recorder.stream = stream;
     audioChunksRef.current = [];
     recorderRef.current = recorder;
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) audioChunksRef.current.push(event.data);
     };
-    recorder.onstop = async () => {
+    recorder.onstop = () => {
       setRecording(false);
+      clearInterval(recordingTimerRef.current);
       stream.getTracks().forEach((track) => track.stop());
       const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
       const file = new File([blob], `audio-${Date.now()}.webm`, { type: blob.type });
-      const body = new FormData();
-      body.append("content", "");
-      if (replyTo) body.append("replyToMessageId", replyTo.id);
-      body.append("attachments", file);
-      await api(`/api/conversations/${conversation.id}/messages`, {
-        method: "POST",
-        headers: authHeaders(token),
-        body
-      });
-      setReplyTo(null);
+      setAudioDraft({ file, url: URL.createObjectURL(blob), seconds: recordingSecondsRef.current || 1 });
+      setRecordingSeconds(0);
+      recordingSecondsRef.current = 0;
     };
     recorder.start();
+    setRecordingSeconds(0);
+    recordingSecondsRef.current = 0;
+    recordingTimerRef.current = setInterval(() => {
+      recordingSecondsRef.current += 1;
+      setRecordingSeconds(recordingSecondsRef.current);
+    }, 1000);
     setRecording(true);
+  }
+
+  function removeFile(index) {
+    setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index));
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  function clearAudioDraft() {
+    setAudioDraft((current) => {
+      if (current?.url) URL.revokeObjectURL(current.url);
+      return null;
+    });
+  }
+
+  function clearComposer() {
+    setReplyTo(null);
+    setEditing(null);
+    setFiles([]);
+    setContent("");
+    clearAudioDraft();
+    if (fileRef.current) fileRef.current.value = "";
   }
 
   return (
@@ -740,20 +793,40 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
           />
         ))}
       </div>
-      {(replyTo || editing || files.length > 0) && (
+      {(replyTo || editing || files.length > 0 || audioDraft || recording || uploading) && (
         <div className="composer-context">
-          {replyTo && <span>Respondendo {replyTo.senderName}: {replyTo.content || "anexo"}</span>}
-          {editing && <span>Editando mensagem</span>}
-          {files.length > 0 && <span>{files.length} arquivo(s) selecionado(s)</span>}
-          <button onClick={() => { setReplyTo(null); setEditing(null); setFiles([]); setContent(""); }}>Limpar</button>
+          <div className="composer-meta">
+            {uploading && <span className="uploading-indicator">Enviando arquivo...</span>}
+            {recording && <span className="recording-indicator"><i /> Gravando áudio {formatDuration(recordingSeconds)}</span>}
+            {audioDraft && (
+              <span className="audio-draft">
+                Áudio gravado {formatDuration(audioDraft.seconds)}
+                <audio src={audioDraft.url} controls />
+                <button type="button" title="Apagar áudio" onClick={clearAudioDraft}>Apagar</button>
+              </span>
+            )}
+            {replyTo && <span>Respondendo {replyTo.senderName}: {replyTo.content || "anexo"}</span>}
+            {editing && <span>Editando mensagem</span>}
+            {files.length > 0 && (
+              <div className="attachment-drafts">
+                {files.map((file, index) => (
+                  <span key={`${file.name}-${index}`}>
+                    {file.name}
+                    <button type="button" title="Remover anexo" onClick={() => removeFile(index)}><X size={14} /></button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <button type="button" onClick={clearComposer}>Limpar</button>
         </div>
       )}
       <form className="composer" onSubmit={send}>
         <input ref={fileRef} type="file" multiple onChange={(event) => setFiles([...event.target.files])} hidden />
-        <button type="button" title="Anexar" onClick={() => fileRef.current?.click()}><Paperclip size={20} /></button>
-        <input value={content} onChange={(event) => setContent(event.target.value)} placeholder="Digite uma mensagem" />
+        <button type="button" title="Anexar" disabled={uploading || recording} onClick={() => fileRef.current?.click()}><Paperclip size={20} /></button>
+        <input value={content} disabled={uploading || recording} onChange={(event) => setContent(event.target.value)} placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem"} />
         <button className={recording ? "recording-button" : ""} type="button" title={recording ? "Parar gravação" : "Gravar áudio"} onClick={toggleRecording}><Mic size={18} /></button>
-        <button className="primary icon" title="Enviar"><Send size={18} /></button>
+        <button className="primary icon" title="Enviar" disabled={uploading || recording}>{uploading ? "..." : <Send size={18} />}</button>
       </form>
       {settingsOpen && (
         <GroupSettingsModal
