@@ -279,6 +279,28 @@ export function updateGroup(conversationId, adminId, payload) {
   return getConversation(conversationId, adminId);
 }
 
+export function deleteGroup(conversationId, adminId) {
+  if (!isGroupAdmin(conversationId, adminId)) return null;
+  const group = db.prepare("SELECT id FROM conversations WHERE id = ? AND type = 'group'").get(conversationId);
+  if (!group) return null;
+  const attachments = db.prepare(`
+    SELECT a.path
+    FROM attachments a
+    JOIN messages m ON m.id = a.message_id
+    WHERE m.conversation_id = ?
+  `).all(conversationId);
+  db.prepare("DELETE FROM conversations WHERE id = ?").run(conversationId);
+  attachments.forEach((file) => {
+    if (!file.path) return;
+    try {
+      fs.rmSync(file.path, { force: true });
+    } catch {
+      // A conversa já foi apagada; falha de arquivo não deve impedir a exclusão do grupo.
+    }
+  });
+  return { ok: true, conversationId };
+}
+
 export function addGroupMember(conversationId, adminId, userId) {
   if (!isGroupAdmin(conversationId, adminId)) return null;
   db.prepare("INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'member')")

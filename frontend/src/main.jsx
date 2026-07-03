@@ -239,6 +239,15 @@ function ChatApp() {
     next.on("message:edited", (message) => {
       setMessages((current) => current.map((item) => item.id === message.id ? message : item));
     });
+    next.on("group:deleted", ({ conversationId }) => {
+      setGroups((current) => current.filter((group) => group.id !== conversationId));
+      setConversations((current) => current.filter((conversation) => conversation.id !== conversationId));
+      if (activeIdRef.current === conversationId) {
+        setActiveId(null);
+        setActive(null);
+        setMessages([]);
+      }
+    });
     setSocket(next);
     return () => next.disconnect();
   }, [session]);
@@ -779,7 +788,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
       recorder.onerror = () => {
         setRecording(false);
         setRecordingStatus("");
-        setRecordingError("Falha ao gravar áudio.");
+        setRecordingError("Falha ao gravar áudio no navegador.");
       };
       recorder.onstop = () => {
         setRecording(false);
@@ -812,7 +821,10 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
       stream?.getTracks().forEach((track) => track.stop());
       setRecording(false);
       setRecordingStatus("");
-      setRecordingError(error?.name === "NotAllowedError" ? "Permissão do microfone negada." : "Não foi possível acessar o microfone.");
+      const detail = error?.name || error?.message;
+      setRecordingError(error?.name === "NotAllowedError"
+        ? "Permissão do microfone negada."
+        : `Não foi possível acessar o microfone${detail ? ` (${detail})` : ""}.`);
     }
   }
 
@@ -955,6 +967,10 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
             setSettingsOpen(false);
             window.location.reload();
           }}
+          onDeleted={() => {
+            setSettingsOpen(false);
+            onBack();
+          }}
         />
       )}
       {contextMenu && (
@@ -1048,7 +1064,7 @@ function MessageContextMenu({ x, y, mine, onClose, onReply, onEdit, onCopy }) {
   );
 }
 
-function GroupSettingsModal({ token, conversation, onClose, onUpdated }) {
+function GroupSettingsModal({ token, conversation, onClose, onUpdated, onDeleted }) {
   const [title, setTitle] = useState(conversation.title || "");
   const [avatarUrl, setAvatarUrl] = useState(conversation.avatarUrl || "");
   const [avatarFile, setAvatarFile] = useState(null);
@@ -1125,6 +1141,20 @@ function GroupSettingsModal({ token, conversation, onClose, onUpdated }) {
     setAvailableUsers(data.availableUsers);
   }
 
+  async function deleteCurrentGroup() {
+    if (!window.confirm(`Apagar o grupo ${conversation.title || "sem nome"}? Essa ação remove mensagens e anexos do grupo.`)) return;
+    setError("");
+    try {
+      await api(`/api/groups/${conversation.id}`, {
+        method: "DELETE",
+        headers: authHeaders(token)
+      });
+      onDeleted?.();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   return (
     <div className="modal-backdrop">
       <form className="group-modal settings-modal" onSubmit={saveGroup}>
@@ -1174,6 +1204,10 @@ function GroupSettingsModal({ token, conversation, onClose, onUpdated }) {
               </button>
             </div>
           ))}
+        </section>
+        <section className="settings-section danger-section">
+          <strong>Zona de risco</strong>
+          <button className="danger-button" type="button" onClick={deleteCurrentGroup}>Apagar grupo</button>
         </section>
         {error && <p className="error">{error}</p>}
         <button className="primary group-submit">Salvar alterações</button>

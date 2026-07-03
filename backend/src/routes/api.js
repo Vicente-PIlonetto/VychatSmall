@@ -10,6 +10,7 @@ import {
   createConversation,
   createMessage,
   createUser,
+  deleteGroup,
   editMessage,
   ensureDirectConversation,
   findUserByUsername,
@@ -142,6 +143,13 @@ export function apiRouter(io) {
     const conversation = updateGroup(req.params.id, req.user.id, req.body || {});
     if (!conversation) return res.status(403).json({ error: "Apenas admins do grupo podem alterar configurações." });
     res.json({ conversation });
+  });
+
+  router.delete("/groups/:id", authenticate, (req, res) => {
+    const result = deleteGroup(req.params.id, req.user.id);
+    if (!result) return res.status(403).json({ error: "Apenas admins do grupo podem apagar o grupo." });
+    io.to(req.params.id).emit("group:deleted", result);
+    res.json({ result });
   });
 
   router.post("/groups/:id/members", authenticate, express.json(), (req, res) => {

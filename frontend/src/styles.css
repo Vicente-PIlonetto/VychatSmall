@@ -1225,6 +1225,24 @@ select {
   color: #d9e8ff;
 }
 
+.danger-section {
+  border-top-color: #3a151d;
+}
+
+.danger-button {
+  width: fit-content;
+  min-width: 140px;
+  padding: 0 14px;
+  background: #4a1118;
+  color: #ffd5dc;
+  font-weight: 800;
+}
+
+.danger-button:hover {
+  background: #761d29;
+  color: #fff;
+}
+
 .settings-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
