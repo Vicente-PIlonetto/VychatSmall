@@ -450,31 +450,113 @@ function formatDuration(totalSeconds = 0) {
 }
 
 function createAudioRecorder(stream) {
-  if (!window.MediaRecorder) throw new Error("MediaRecorder indisponível");
-  const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-  const candidates = isSafari
-    ? ["audio/mp4", "audio/aac", "audio/webm;codecs=opus", "audio/webm"]
-    : [
-    "audio/webm;codecs=opus",
-    "audio/webm",
-    "audio/ogg;codecs=opus",
-    "audio/mp4",
-    "audio/aac"
-  ];
-  const supported = window.MediaRecorder.isTypeSupported
-    ? candidates.filter((type) => MediaRecorder.isTypeSupported(type))
-    : [];
-  for (const mimeType of supported) {
+  if (window.MediaRecorder) {
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+    const candidates = isSafari
+      ? ["audio/mp4", "audio/aac", "audio/webm;codecs=opus", "audio/webm"]
+      : [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/ogg;codecs=opus",
+      "audio/mp4",
+      "audio/aac"
+    ];
+    const supported = window.MediaRecorder.isTypeSupported
+      ? candidates.filter((type) => MediaRecorder.isTypeSupported(type))
+      : [];
+    for (const mimeType of supported) {
+      try {
+        return { recorder: new MediaRecorder(stream, { mimeType }), mimeType };
+      } catch {
+        // Alguns navegadores anunciam suporte, mas rejeitam no construtor.
+      }
+    }
     try {
-      return { recorder: new MediaRecorder(stream, { mimeType }), mimeType };
+      return { recorder: new MediaRecorder(stream), mimeType: "" };
     } catch {
-      // Alguns navegadores anunciam suporte, mas rejeitam no construtor.
+      // Fallback abaixo grava WAV via Web Audio API.
     }
   }
-  return { recorder: new MediaRecorder(stream), mimeType: "" };
+  return { recorder: createWavRecorder(stream), mimeType: "audio/wav" };
+}
+
+function createWavRecorder(stream) {
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) throw new TypeError("AudioContext indisponível");
+  const context = new AudioContext();
+  const source = context.createMediaStreamSource(stream);
+  const processor = context.createScriptProcessor(4096, 1, 1);
+  const silentGain = context.createGain();
+  silentGain.gain.value = 0;
+  const chunks = [];
+  const recorder = {
+    mimeType: "audio/wav",
+    stream,
+    ondataavailable: null,
+    onstop: null,
+    onerror: null,
+    start() {
+      processor.onaudioprocess = (event) => {
+        chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+      };
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(context.destination);
+    },
+    requestData() {},
+    stop() {
+      try {
+        processor.disconnect();
+        silentGain.disconnect();
+        source.disconnect();
+        recorder.ondataavailable?.({ data: encodeWav(chunks, context.sampleRate) });
+      } catch (error) {
+        recorder.onerror?.(error);
+      } finally {
+        context.close?.();
+        recorder.onstop?.();
+      }
+    }
+  };
+  return recorder;
+}
+
+function encodeWav(chunks, sampleRate) {
+  const length = chunks.reduce((total, chunk) => total + chunk.length, 0);
+  const buffer = new ArrayBuffer(44 + length * 2);
+  const view = new DataView(buffer);
+  writeString(view, 0, "RIFF");
+  view.setUint32(4, 36 + length * 2, true);
+  writeString(view, 8, "WAVE");
+  writeString(view, 12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeString(view, 36, "data");
+  view.setUint32(40, length * 2, true);
+  let offset = 44;
+  chunks.forEach((chunk) => {
+    for (let index = 0; index < chunk.length; index += 1) {
+      const sample = Math.max(-1, Math.min(1, chunk[index]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  });
+  return new Blob([view], { type: "audio/wav" });
+}
+
+function writeString(view, offset, value) {
+  for (let index = 0; index < value.length; index += 1) {
+    view.setUint8(offset + index, value.charCodeAt(index));
+  }
 }
 
 function audioExtension(mimeType = "") {
+  if (mimeType.includes("wav")) return "wav";
   if (mimeType.includes("mp4")) return "m4a";
   if (mimeType.includes("aac")) return "aac";
   if (mimeType.includes("ogg")) return "ogg";
@@ -784,7 +866,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
     setRecordingError("");
     setRecordingStatus("requesting");
     clearAudioDraft();
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setRecordingStatus("");
       setRecordingError("Gravação de áudio não suportada neste navegador.");
       return;
