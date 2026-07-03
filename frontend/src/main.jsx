@@ -423,19 +423,24 @@ function fileToDataUrl(file) {
 
 function filesFromClipboard(clipboardData) {
   if (!clipboardData) return [];
-  const directFiles = [...(clipboardData.files || [])];
   const itemFiles = [...(clipboardData.items || [])]
     .filter((item) => item.kind === "file")
     .map((item) => item.getAsFile())
     .filter(Boolean);
-  const allFiles = [...directFiles, ...itemFiles];
+  const directFiles = [...(clipboardData.files || [])];
+  const allFiles = [...itemFiles, ...directFiles];
   const seen = new Set();
   return allFiles.filter((file) => {
-    const key = `${file.name}:${file.size}:${file.type}:${file.lastModified}`;
+    const key = `${file.size}:${file.type || "file"}:${normalizedClipboardName(file.name)}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+}
+
+function normalizedClipboardName(name = "") {
+  const lower = name.toLowerCase();
+  return lower === "image.png" || lower === "image.jpeg" || lower === "image.jpg" ? "clipboard-image" : lower;
 }
 
 function formatDuration(totalSeconds = 0) {
