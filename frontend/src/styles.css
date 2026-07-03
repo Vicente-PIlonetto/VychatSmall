@@ -429,6 +429,10 @@ select {
   overflow: hidden;
 }
 
+.mobile-back {
+  display: none;
+}
+
 .chat-avatar {
   width: 54px;
   height: 54px;
@@ -1109,38 +1113,229 @@ select {
 }
 
 @media (max-width: 900px) {
+  :root {
+    font-size: 16px;
+  }
+
   body {
-    overflow: auto;
+    overflow: hidden;
   }
 
   .app-shell {
-    min-height: 100vh;
-    height: auto;
+    height: 100dvh;
+    min-height: 100dvh;
     grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: 1fr;
   }
 
   .sidebar {
-    height: 43vh;
+    height: 100dvh;
     border-right: 0;
-    border-bottom: 1px solid #182025;
+    border-bottom: 0;
+    grid-template-rows: 70px 58px minmax(0, 1fr);
+  }
+
+  .app-shell.conversation-open .sidebar {
+    display: none;
+  }
+
+  .app-shell:not(.conversation-open) .chat,
+  .app-shell:not(.conversation-open) .empty-state {
+    display: none;
+  }
+
+  .brand {
+    height: 70px;
+    padding: 0 14px;
+  }
+
+  .brand > div:first-child {
+    gap: 10px;
+  }
+
+  .product-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+  }
+
+  .brand h1 {
+    font-size: 1.1rem;
+  }
+
+  .brand-actions {
+    gap: 4px;
+  }
+
+  .brand-actions button,
+  .avatar-button {
+    min-width: 38px;
+    min-height: 38px;
+    width: 38px;
+    height: 38px;
+  }
+
+  .search-box {
+    margin: 10px 12px 8px;
+    height: 44px;
+    grid-template-columns: 40px 1fr;
+  }
+
+  .search-box input {
+    min-height: 44px;
+  }
+
+  .list-switch {
+    padding: 8px 12px;
+  }
+
+  .list-switch button {
+    min-height: 40px;
+  }
+
+  .list-stack {
+    padding: 0 10px 12px;
+  }
+
+  .list-item {
+    min-height: 70px;
+    grid-template-columns: 50px minmax(0, 1fr) auto;
+    padding: 0 10px;
+  }
+
+  .list-item .avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .list-item strong {
+    font-size: 0.98rem;
   }
 
   .chat {
-    min-height: 57vh;
+    height: 100dvh;
+    min-height: 100dvh;
+    grid-template-rows: 68px minmax(0, 1fr) auto auto;
+  }
+
+  .chat::before {
+    inset: 68px 0 0;
+  }
+
+  .chat-header {
+    grid-template-columns: 40px 46px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 0 10px;
+  }
+
+  .mobile-back {
+    display: grid;
+  }
+
+  .chat-avatar {
+    width: 44px;
+    height: 44px;
+    font-size: 0.9rem;
+  }
+
+  .chat-header h2 {
+    font-size: 1rem;
+  }
+
+  .chat-header p {
+    font-size: 0.78rem;
+    gap: 6px;
+    white-space: nowrap;
+    flex-wrap: nowrap;
+  }
+
+  .header-actions {
+    gap: 2px;
+  }
+
+  .header-actions > button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .incoming-call {
+    position: fixed;
+    z-index: 40;
+    left: 10px;
+    right: 10px;
+    top: 78px;
+    justify-content: space-between;
+  }
+
+  .message-search-panel {
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    border-left: 0;
   }
 
   .messages {
-    padding: 14px 12px;
+    padding: 14px 10px 12px;
+    gap: 5px;
   }
 
   .message {
-    max-width: 92%;
+    max-width: 88%;
+    padding: 9px 64px 9px 10px;
+  }
+
+  .message p {
+    font-size: 0.98rem;
+  }
+
+  .message > strong {
+    font-size: 0.82rem;
+  }
+
+  .message-time {
+    font-size: 0.72rem;
+  }
+
+  .composer-context {
+    margin: 0 8px;
+    font-size: 0.78rem;
   }
 
   .composer {
     grid-template-columns: 42px minmax(0, 1fr) 42px 42px;
+    gap: 8px;
+    min-height: 64px;
+    padding: 8px;
+  }
+
+  .composer input {
+    min-height: 46px;
+    font-size: 0.94rem;
+  }
+
+  .modal-backdrop {
+    align-items: end;
     padding: 10px;
+  }
+
+  .group-modal {
+    width: 100%;
+    max-height: calc(100dvh - 20px);
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  .settings-row,
+  .member-option {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+
+  .settings-row button,
+  .settings-row em,
+  .member-option em {
+    grid-column: 2;
+    justify-self: start;
   }
 
   .admin-grid {
@@ -1154,5 +1349,23 @@ select {
   .user-row button,
   .user-row small {
     grid-column: 2;
+  }
+}
+
+@media (max-width: 420px) {
+  .chat-header {
+    grid-template-columns: 38px 42px minmax(0, 1fr) auto;
+  }
+
+  .chat-header p span:not(:first-child) {
+    display: none;
+  }
+
+  .header-actions button[title="Pesquisar mensagens"] {
+    display: none;
+  }
+
+  .message {
+    max-width: 94%;
   }
 }

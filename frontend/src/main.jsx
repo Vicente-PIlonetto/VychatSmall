@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { io } from "socket.io-client";
 import {
+  ArrowLeft,
   Edit3,
   FileDown,
   Image,
@@ -264,7 +265,7 @@ function ChatApp() {
   const onlineIds = new Set(online.map((user) => user.id));
 
   return (
-    <main className="app-shell">
+    <main className={`app-shell ${activeId ? "conversation-open" : ""}`}>
       <aside className="sidebar">
         <div className="brand">
           <div>
@@ -309,6 +310,11 @@ function ChatApp() {
         users={users}
         onlineIds={onlineIds}
         onFloat={(conversation) => setFloating((current) => current.some((item) => item.id === conversation.id) ? current : [...current, conversation])}
+        onBack={() => {
+          setActiveId(null);
+          setActive(null);
+          setMessages([]);
+        }}
       />
       {floating.map((conversation) => (
         <FloatingChat key={conversation.id} conversation={conversation} onClose={() => setFloating((current) => current.filter((item) => item.id !== conversation.id))} />
@@ -575,7 +581,7 @@ function GroupModal({ token, users, onClose, onCreated }) {
   );
 }
 
-function ChatPanel({ token, socket, currentUser, conversation, messages, users, onlineIds, onFloat }) {
+function ChatPanel({ token, socket, currentUser, conversation, messages, users, onlineIds, onFloat, onBack }) {
   const [content, setContent] = useState("");
   const [files, setFiles] = useState([]);
   const [replyTo, setReplyTo] = useState(null);
@@ -679,6 +685,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
   return (
     <section className="chat">
       <header className="chat-header">
+        <button className="mobile-back" title="Voltar para conversas" onClick={onBack}><ArrowLeft size={21} /></button>
         <Avatar user={directPeer} conversation={conversation} size="chat-avatar" />
         <div>
           <h2>{conversation.type === "direct" ? directPeer?.displayName || "Conversa direta" : conversation.title || "Grupo"}</h2>
