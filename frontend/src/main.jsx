@@ -565,7 +565,7 @@ function GroupModal({ token, users, onClose, onCreated }) {
         </header>
         <label>
           Nome do grupo
-          <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex: Suporte interno" />
+          <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Digite o nome" />
         </label>
         <label>
           Foto do grupo
