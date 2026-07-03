@@ -858,6 +858,18 @@ select {
   color: #ffd3da;
 }
 
+.recording-error {
+  width: fit-content;
+  min-height: 28px;
+  border-radius: 999px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  background: #3b1118;
+  color: #ffd5dc;
+  font-weight: 700;
+}
+
 .recording-indicator i {
   width: 9px;
   height: 9px;

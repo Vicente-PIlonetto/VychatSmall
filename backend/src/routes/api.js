@@ -102,6 +102,7 @@ export function apiRouter(io) {
     const conversation = type === "direct"
       ? ensureDirectConversation(req.user.id, directUserId)
       : createConversation({ type: "group", title, memberIds, createdBy: req.user.id, avatarUrl });
+    if (!conversation) return res.status(400).json({ error: "Conversa não permitida." });
     res.status(201).json({ conversation });
   });
 

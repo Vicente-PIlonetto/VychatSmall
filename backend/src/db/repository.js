@@ -107,7 +107,7 @@ export function listConversationsForUser(userId) {
         JOIN users du ON du.id = dcm.user_id
         WHERE dcm.conversation_id = c.id
           AND c.type = 'direct'
-          AND du.deleted_at IS NOT NULL
+          AND (du.deleted_at IS NOT NULL OR du.role = 'admin' OR du.username = 'admin')
       )
     ORDER BY c.created_at DESC
   `).all(userId);
@@ -163,6 +163,8 @@ export function createConversation({ type, title, memberIds, createdBy, avatarUr
 }
 
 export function ensureDirectConversation(userA, userB) {
+  const other = findUserById(userB);
+  if (!other || other.role === "admin" || other.username === "admin") return null;
   const existing = db.prepare(`
     SELECT c.id FROM conversations c
     JOIN conversation_members a ON a.conversation_id = c.id AND a.user_id = ?
@@ -171,7 +173,6 @@ export function ensureDirectConversation(userA, userB) {
     LIMIT 1
   `).get(userA, userB);
   if (existing) return getConversation(existing.id, userA);
-  const other = findUserById(userB);
   return createConversation({ type: "direct", title: other?.display_name || "Conversa", memberIds: [userB], createdBy: userA });
 }
 
@@ -186,7 +187,7 @@ export function getConversation(id, userId) {
         JOIN users du ON du.id = dcm.user_id
         WHERE dcm.conversation_id = c.id
           AND c.type = 'direct'
-          AND du.deleted_at IS NOT NULL
+          AND (du.deleted_at IS NOT NULL OR du.role = 'admin' OR du.username = 'admin')
       )
   `).get(id, userId);
   if (!row) return null;

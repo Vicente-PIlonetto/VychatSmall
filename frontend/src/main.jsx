@@ -246,7 +246,7 @@ function ChatApp() {
   useEffect(() => {
     if (!session || !activeId) return;
     api(`/api/conversations/${activeId}`, { headers: authHeaders(session.token) }).then((data) => {
-      if (data.conversation?.type === "direct" && data.conversation.members.some((member) => member.deletedAt)) {
+      if (data.conversation?.type === "direct" && data.conversation.members.some((member) => member.deletedAt || member.role === "admin" || member.username === "admin")) {
         setActiveId(null);
         setActive(null);
         setMessages([]);
@@ -288,6 +288,11 @@ function ChatApp() {
   }
 
   const onlineIds = new Set(online.map((user) => user.id));
+  const chatUsers = users.filter((u) => u.id !== session.user.id && u.role !== "admin" && u.username !== "admin");
+  const chatConversations = conversations.filter((conversation) => (
+    conversation.type !== "direct" ||
+    !conversation.members?.some((member) => member.deletedAt || member.role === "admin" || member.username === "admin")
+  ));
 
   return (
     <main className={`app-shell ${activeId ? "conversation-open" : ""}`}>
@@ -311,9 +316,9 @@ function ChatApp() {
         </div>
         <UnifiedList
           token={session.token}
-          users={users.filter((u) => u.id !== session.user.id && u.username !== "admin")}
+          users={chatUsers}
           onlineIds={onlineIds}
-          conversations={conversations}
+          conversations={chatConversations}
           groups={groups}
           query={sidebarSearch}
           activeId={activeId}
@@ -347,7 +352,7 @@ function ChatApp() {
       {groupModal && (
         <GroupModal
           token={session.token}
-          users={users.filter((u) => u.id !== session.user.id && u.username !== "admin")}
+          users={chatUsers}
           onClose={() => setGroupModal(false)}
           onCreated={(conversation) => {
             setConversations((current) => [conversation, ...current.filter((c) => c.id !== conversation.id)]);
@@ -415,13 +420,17 @@ function formatDuration(totalSeconds = 0) {
 
 function getSupportedAudioMimeType() {
   if (!window.MediaRecorder?.isTypeSupported) return "";
-  return [
-    "audio/mp4",
-    "audio/aac",
+  const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+  const candidates = isSafari
+    ? ["audio/mp4", "audio/aac", "audio/webm;codecs=opus", "audio/webm"]
+    : [
     "audio/webm;codecs=opus",
     "audio/webm",
-    "audio/ogg;codecs=opus"
-  ].find((type) => MediaRecorder.isTypeSupported(type)) || "";
+    "audio/ogg;codecs=opus",
+    "audio/mp4",
+    "audio/aac"
+  ];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
 }
 
 function audioExtension(mimeType = "") {
@@ -637,6 +646,8 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
   const [editing, setEditing] = useState(null);
   const [call, setCall] = useState(null);
   const [recording, setRecording] = useState(false);
+  const [recordingStatus, setRecordingStatus] = useState("");
+  const [recordingError, setRecordingError] = useState("");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [audioDraft, setAudioDraft] = useState(null);
   const [uploading, setUploading] = useState(false);
@@ -728,40 +739,63 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
       recorderRef.current?.stop();
       return;
     }
+    setRecordingError("");
+    setRecordingStatus("requesting");
     clearAudioDraft();
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    const mimeType = getSupportedAudioMimeType();
-    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-    recorder.stream = stream;
-    audioChunksRef.current = [];
-    recorderRef.current = recorder;
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) audioChunksRef.current.push(event.data);
-    };
-    recorder.onstop = () => {
-      setRecording(false);
-      clearInterval(recordingTimerRef.current);
-      stream.getTracks().forEach((track) => track.stop());
-      if (audioChunksRef.current.length === 0) {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      setRecordingStatus("");
+      setRecordingError("Gravação de áudio não suportada neste navegador.");
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const mimeType = getSupportedAudioMimeType();
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorder.stream = stream;
+      audioChunksRef.current = [];
+      recorderRef.current = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) audioChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        setRecording(false);
+        setRecordingStatus("");
+        setRecordingError("Falha ao gravar áudio.");
+      };
+      recorder.onstop = () => {
+        setRecording(false);
+        setRecordingStatus("");
+        clearInterval(recordingTimerRef.current);
+        stream.getTracks().forEach((track) => track.stop());
+        if (audioChunksRef.current.length === 0) {
+          setRecordingError("Nenhum áudio foi capturado. Verifique o microfone.");
+          setRecordingSeconds(0);
+          recordingSecondsRef.current = 0;
+          return;
+        }
+        const type = recorder.mimeType || mimeType || "audio/webm";
+        const blob = new Blob(audioChunksRef.current, { type });
+        const file = new File([blob], `audio-${Date.now()}.${audioExtension(type)}`, { type: blob.type });
+        setAudioDraft({ file, url: URL.createObjectURL(blob), seconds: recordingSecondsRef.current || 1 });
         setRecordingSeconds(0);
         recordingSecondsRef.current = 0;
-        return;
-      }
-      const type = recorder.mimeType || mimeType || "audio/webm";
-      const blob = new Blob(audioChunksRef.current, { type });
-      const file = new File([blob], `audio-${Date.now()}.${audioExtension(type)}`, { type: blob.type });
-      setAudioDraft({ file, url: URL.createObjectURL(blob), seconds: recordingSecondsRef.current || 1 });
+      };
+      recorder.start(1000);
       setRecordingSeconds(0);
       recordingSecondsRef.current = 0;
-    };
-    recorder.start(1000);
-    setRecordingSeconds(0);
-    recordingSecondsRef.current = 0;
-    recordingTimerRef.current = setInterval(() => {
-      recordingSecondsRef.current += 1;
-      setRecordingSeconds(recordingSecondsRef.current);
-    }, 1000);
-    setRecording(true);
+      recordingTimerRef.current = setInterval(() => {
+        recordingSecondsRef.current += 1;
+        setRecordingSeconds(recordingSecondsRef.current);
+      }, 1000);
+      setRecording(true);
+      setRecordingStatus("recording");
+    } catch (error) {
+      stream?.getTracks().forEach((track) => track.stop());
+      setRecording(false);
+      setRecordingStatus("");
+      setRecordingError(error?.name === "NotAllowedError" ? "Permissão do microfone negada." : "Não foi possível acessar o microfone.");
+    }
   }
 
   function removeFile(index) {
@@ -781,6 +815,8 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
     setEditing(null);
     setFiles([]);
     setContent("");
+    setRecordingError("");
+    setRecordingStatus("");
     clearAudioDraft();
     if (fileRef.current) fileRef.current.value = "";
   }
@@ -843,11 +879,13 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
           />
         ))}
       </div>
-      {(replyTo || editing || files.length > 0 || audioDraft || recording || uploading) && (
+      {(replyTo || editing || files.length > 0 || audioDraft || recording || recordingStatus || recordingError || uploading) && (
         <div className="composer-context">
           <div className="composer-meta">
             {uploading && <span className="uploading-indicator">Enviando arquivo...</span>}
+            {recordingStatus === "requesting" && <span className="recording-indicator"><i /> Solicitando microfone...</span>}
             {recording && <span className="recording-indicator"><i /> Gravando áudio {formatDuration(recordingSeconds)}</span>}
+            {recordingError && <span className="recording-error">{recordingError}</span>}
             {audioDraft && (
               <span className="audio-draft">
                 Áudio gravado {formatDuration(audioDraft.seconds)}
@@ -875,7 +913,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
         <input ref={fileRef} type="file" multiple onChange={(event) => setFiles([...event.target.files])} hidden />
         <button type="button" title="Anexar" disabled={uploading || recording} onClick={() => fileRef.current?.click()}><Paperclip size={20} /></button>
         <input value={content} disabled={uploading || recording} onChange={(event) => setContent(event.target.value)} placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem"} />
-        <button className={recording ? "recording-button" : ""} type="button" title={recording ? "Parar gravação" : "Gravar áudio"} onClick={toggleRecording}><Mic size={18} /></button>
+        <button className={recording || recordingStatus === "requesting" ? "recording-button" : ""} type="button" title={recording ? "Parar gravação" : "Gravar áudio"} disabled={uploading || recordingStatus === "requesting"} onClick={toggleRecording}><Mic size={18} /></button>
         <button className="primary icon" title="Enviar" disabled={uploading || recording}>{uploading ? "..." : <Send size={18} />}</button>
       </form>
       {settingsOpen && (
