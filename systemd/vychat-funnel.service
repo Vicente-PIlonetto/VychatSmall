@@ -1,0 +1,15 @@
+[Unit]
+Description=VyChat Small Tailscale Funnel
+After=network-online.target tailscaled.service chat-empresa.service
+Wants=network-online.target tailscaled.service
+Requires=chat-empresa.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/chat-empresa
+ExecStart=/opt/chat-empresa/scripts/funnel.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -17,6 +17,7 @@ Antes de produção, troque `JWT_SECRET` e `ADMIN_PASSWORD` no `.env`.
 
 ```env
 PORT=3000
+FUNNEL_HTTPS_PORT=443
 HOST=0.0.0.0
 UPLOAD_DIR=uploads
 MAX_UPLOAD_SIZE=2147483648
@@ -81,7 +82,15 @@ sudo tailscale up
 tailscale ip -4
 ```
 
-Se quiser publicar via Tailscale Serve/Funnel, encaminhe apenas a porta do app. Exemplo: HTTPS público do Funnel apontando para `http://localhost:3000`.
+Para publicar via Tailscale Funnel, o projeto inclui `scripts/funnel.sh` e `systemd/vychat-funnel.service`. O Funnel abre HTTPS na porta `443` e encaminha para `localhost:$PORT`, mantendo React em `/`, API em `/api` e Socket.IO em `/socket.io`.
+
+Na primeira vez, pode ser necessário aprovar o Funnel no navegador:
+
+```bash
+sudo tailscale funnel --https=443 localhost:3000
+```
+
+Depois de aprovado, use o serviço systemd abaixo para iniciar junto com o servidor.
 
 ## PWA
 
@@ -93,11 +102,17 @@ Copie o projeto para `/opt/chat-empresa` ou ajuste `WorkingDirectory` e `ExecSta
 
 ```bash
 sudo cp systemd/chat-empresa.service /etc/systemd/system/
+sudo cp systemd/vychat-funnel.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable chat-empresa
+sudo systemctl enable vychat-funnel
 sudo systemctl start chat-empresa
+sudo systemctl start vychat-funnel
 sudo systemctl status chat-empresa
+sudo systemctl status vychat-funnel
 ```
+
+Se o projeto não estiver em `/opt/chat-empresa`, ajuste `WorkingDirectory` e `ExecStart` nos dois arquivos em `systemd/` antes de copiar para `/etc/systemd/system/`.
 
 ## Funcionalidades
 

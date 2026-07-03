@@ -24,6 +24,7 @@ npm install --prefix "$PROJECT_DIR/frontend"
 echo "Preparando diretórios..."
 mkdir -p "$PROJECT_DIR/uploads" "$PROJECT_DIR/backend/data"
 chmod 750 "$PROJECT_DIR/uploads" "$PROJECT_DIR/backend/data"
+chmod +x "$PROJECT_DIR/scripts/start.sh" "$PROJECT_DIR/scripts/install.sh" "$PROJECT_DIR/scripts/funnel.sh"
 
 if id "$SERVICE_USER" >/dev/null 2>&1; then
   sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$PROJECT_DIR/uploads" "$PROJECT_DIR/backend/data"
