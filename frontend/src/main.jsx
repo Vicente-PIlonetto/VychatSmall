@@ -412,6 +412,23 @@ function fileToDataUrl(file) {
   });
 }
 
+function filesFromClipboard(clipboardData) {
+  if (!clipboardData) return [];
+  const directFiles = [...(clipboardData.files || [])];
+  const itemFiles = [...(clipboardData.items || [])]
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile())
+    .filter(Boolean);
+  const allFiles = [...directFiles, ...itemFiles];
+  const seen = new Set();
+  return allFiles.filter((file) => {
+    const key = `${file.name}:${file.size}:${file.type}:${file.lastModified}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function formatDuration(totalSeconds = 0) {
   const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
   const seconds = Math.floor(totalSeconds % 60).toString().padStart(2, "0");
@@ -650,6 +667,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
   const [recordingError, setRecordingError] = useState("");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [audioDraft, setAudioDraft] = useState(null);
+  const [pasteNotice, setPasteNotice] = useState("");
   const [uploading, setUploading] = useState(false);
   const [joinRequests, setJoinRequests] = useState([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -803,6 +821,16 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
     if (fileRef.current) fileRef.current.value = "";
   }
 
+  function handlePaste(event) {
+    if (uploading || recording) return;
+    const pastedFiles = filesFromClipboard(event.clipboardData);
+    if (pastedFiles.length === 0) return;
+    event.preventDefault();
+    setFiles((current) => [...current, ...pastedFiles]);
+    setPasteNotice(`${pastedFiles.length} arquivo(s) colado(s)`);
+    window.setTimeout(() => setPasteNotice(""), 2500);
+  }
+
   function clearAudioDraft() {
     setAudioDraft((current) => {
       if (current?.url) URL.revokeObjectURL(current.url);
@@ -815,6 +843,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
     setEditing(null);
     setFiles([]);
     setContent("");
+    setPasteNotice("");
     setRecordingError("");
     setRecordingStatus("");
     clearAudioDraft();
@@ -822,7 +851,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
   }
 
   return (
-    <section className="chat">
+    <section className="chat" onPaste={handlePaste}>
       <header className="chat-header">
         <button className="mobile-back" title="Voltar para conversas" onClick={onBack}><ArrowLeft size={21} /></button>
         <Avatar user={directPeer} conversation={conversation} size="chat-avatar" />
@@ -879,10 +908,11 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
           />
         ))}
       </div>
-      {(replyTo || editing || files.length > 0 || audioDraft || recording || recordingStatus || recordingError || uploading) && (
+      {(replyTo || editing || files.length > 0 || audioDraft || recording || recordingStatus || recordingError || pasteNotice || uploading) && (
         <div className="composer-context">
           <div className="composer-meta">
             {uploading && <span className="uploading-indicator">Enviando arquivo...</span>}
+            {pasteNotice && <span className="paste-indicator">{pasteNotice}</span>}
             {recordingStatus === "requesting" && <span className="recording-indicator"><i /> Solicitando microfone...</span>}
             {recording && <span className="recording-indicator"><i /> Gravando áudio {formatDuration(recordingSeconds)}</span>}
             {recordingError && <span className="recording-error">{recordingError}</span>}

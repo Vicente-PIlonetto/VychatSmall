@@ -827,6 +827,7 @@ select {
 }
 
 .uploading-indicator,
+.paste-indicator,
 .recording-indicator {
   width: fit-content;
   min-height: 28px;
@@ -841,6 +842,11 @@ select {
 .uploading-indicator {
   background: #0d2442;
   color: #b9d8ff;
+}
+
+.paste-indicator {
+  background: #10243f;
+  color: #c8e0ff;
 }
 
 .uploading-indicator::before {
