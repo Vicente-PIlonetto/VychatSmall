@@ -449,8 +449,8 @@ function formatDuration(totalSeconds = 0) {
   return `${minutes}:${seconds}`;
 }
 
-function getSupportedAudioMimeType() {
-  if (!window.MediaRecorder?.isTypeSupported) return "";
+function createAudioRecorder(stream) {
+  if (!window.MediaRecorder) throw new Error("MediaRecorder indisponível");
   const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
   const candidates = isSafari
     ? ["audio/mp4", "audio/aac", "audio/webm;codecs=opus", "audio/webm"]
@@ -461,7 +461,17 @@ function getSupportedAudioMimeType() {
     "audio/mp4",
     "audio/aac"
   ];
-  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+  const supported = window.MediaRecorder.isTypeSupported
+    ? candidates.filter((type) => MediaRecorder.isTypeSupported(type))
+    : [];
+  for (const mimeType of supported) {
+    try {
+      return { recorder: new MediaRecorder(stream, { mimeType }), mimeType };
+    } catch {
+      // Alguns navegadores anunciam suporte, mas rejeitam no construtor.
+    }
+  }
+  return { recorder: new MediaRecorder(stream), mimeType: "" };
 }
 
 function audioExtension(mimeType = "") {
@@ -782,8 +792,7 @@ function ChatPanel({ token, socket, currentUser, conversation, messages, users, 
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      const mimeType = getSupportedAudioMimeType();
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const { recorder, mimeType } = createAudioRecorder(stream);
       recorder.stream = stream;
       audioChunksRef.current = [];
       recorderRef.current = recorder;
