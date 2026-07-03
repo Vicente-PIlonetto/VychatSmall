@@ -1,0 +1,17 @@
+[Unit]
+Description=VyChat Small Node.js
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/chat-empresa
+ExecStart=/opt/chat-empresa/scripts/start.sh
+Restart=on-failure
+RestartSec=5
+Environment=NODE_ENV=production
+User=www-data
+Group=www-data
+
+[Install]
+WantedBy=multi-user.target
