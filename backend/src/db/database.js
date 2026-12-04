@@ -114,6 +114,79 @@ export function migrate() {
   } catch (error) {
     if (!String(error.message).includes("duplicate column name")) throw error;
   }
+  [
+    ["users", "about TEXT"],
+    ["users", "last_seen_at TEXT"],
+    ["messages", "deleted_at TEXT"],
+    ["messages", "kind TEXT NOT NULL DEFAULT 'text'"],
+    ["conversation_members", "last_read_at TEXT"],
+    ["conversation_members", "last_delivered_at TEXT"],
+    ["conversation_members", "pinned_at TEXT"],
+    ["conversation_members", "joined_at TEXT"],
+    ["conversations", "description TEXT"],
+    ["messages", "ref_id TEXT"],
+    ["conversations", "voice_only INTEGER NOT NULL DEFAULT 0"]
+  ].forEach(([table, column]) => addColumn(table, column));
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS message_hidden (
+      message_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      PRIMARY KEY (message_id, user_id),
+      FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS message_reactions (
+      message_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      emoji TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (message_id, user_id),
+      FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      assignee_id TEXT,
+      due_date TEXT,
+      status TEXT NOT NULL DEFAULT 'todo' CHECK(status IN ('todo', 'doing', 'done')),
+      source_message_id TEXT,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      completed_at TEXT,
+      completed_by TEXT,
+      FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+      FOREIGN KEY(assignee_id) REFERENCES users(id) ON DELETE SET NULL,
+      FOREIGN KEY(created_by) REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_tasks_conversation ON tasks(conversation_id, status);
+    CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id, status);
+
+    CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at);
+  `);
+
+  // Datas antigas eram gravadas como "YYYY-MM-DD HH:MM:SS" (UTC sem fuso); padroniza para ISO 8601.
+  const toIso = (table, column) => db.prepare(`
+    UPDATE ${table}
+    SET ${column} = replace(${column}, ' ', 'T') || '.000Z'
+    WHERE ${column} IS NOT NULL AND ${column} NOT LIKE '%Z'
+  `).run();
+  toIso("messages", "created_at");
+  toIso("messages", "edited_at");
+  toIso("conversations", "created_at");
+  toIso("group_join_requests", "created_at");
+  toIso("message_edits", "edited_at");
+
+  const now = new Date().toISOString();
+  db.prepare("UPDATE conversation_members SET last_read_at = ? WHERE last_read_at IS NULL").run(now);
+  db.prepare("UPDATE conversation_members SET last_delivered_at = ? WHERE last_delivered_at IS NULL").run(now);
+
   db.prepare(`
     UPDATE conversation_members
     SET role = 'admin'
@@ -156,6 +229,14 @@ export function migrate() {
   }
 }
 
+function addColumn(table, definition) {
+  try {
+    db.prepare(`ALTER TABLE ${table} ADD COLUMN ${definition}`).run();
+  } catch (error) {
+    if (!String(error.message).includes("duplicate column name")) throw error;
+  }
+}
+
 export function userPublic(row) {
   if (!row) return null;
   return {
@@ -163,6 +244,8 @@ export function userPublic(row) {
       username: row.username,
       displayName: row.display_name,
       avatarUrl: row.avatar_url,
+      about: row.about || "",
+      lastSeenAt: row.last_seen_at || null,
       role: row.role,
       active: Boolean(row.active),
       deletedAt: row.deleted_at,
@@ -170,12 +253,23 @@ export function userPublic(row) {
   };
 }
 
+export function attachmentKind(mimeType = "") {
+  if (mimeType.startsWith("image/")) return "image";
+  if (mimeType.startsWith("video/")) return "video";
+  if (mimeType.startsWith("audio/")) return "audio";
+  return "file";
+}
+
 export function messagePublic(row) {
   if (!row) return null;
-  const attachmentRows = db.prepare("SELECT * FROM attachments WHERE message_id = ?").all(row.id);
+  const deleted = Boolean(row.deleted_at);
+  const attachmentRows = deleted ? [] : db.prepare("SELECT * FROM attachments WHERE message_id = ?").all(row.id);
+  const reactions = deleted ? [] : db.prepare("SELECT user_id, emoji FROM message_reactions WHERE message_id = ? ORDER BY created_at").all(row.id);
   const reply = row.reply_to_message_id
     ? db.prepare(`
-        SELECT m.id, m.content, u.display_name AS sender_name
+        SELECT m.id, m.content, m.sender_id, m.deleted_at, m.kind, u.display_name AS sender_name,
+          (SELECT mime_type FROM attachments a WHERE a.message_id = m.id LIMIT 1) AS mime_type,
+          (SELECT id FROM attachments a WHERE a.message_id = m.id LIMIT 1) AS attachment_id
         FROM messages m
         JOIN users u ON u.id = m.sender_id
         WHERE m.id = ?
@@ -187,11 +281,25 @@ export function messagePublic(row) {
     conversationId: row.conversation_id,
     senderId: row.sender_id,
     senderName: row.sender_name,
-    content: row.content,
+    kind: row.kind || "text",
+    refId: row.ref_id || null,
+    content: deleted ? "" : row.content,
     createdAt: row.created_at,
     editedAt: row.edited_at,
+    deletedAt: row.deleted_at || null,
+    reactions: reactions.map((item) => ({ userId: item.user_id, emoji: item.emoji })),
     replyTo: reply
-      ? { id: reply.id, content: reply.content, senderName: reply.sender_name }
+      ? {
+          id: reply.id,
+          senderId: reply.sender_id,
+          senderName: reply.sender_name,
+          content: reply.deleted_at || reply.kind === "sticker" ? "" : reply.content,
+          deleted: Boolean(reply.deleted_at),
+          kind: reply.kind,
+          sticker: reply.kind === "sticker" && !reply.deleted_at ? reply.content : null,
+          thumbUrl: !reply.deleted_at && reply.mime_type && /^image\/(png|jpe?g|gif|webp|avif)/.test(reply.mime_type) ? `/api/files/${reply.attachment_id}` : null,
+          attachmentKind: reply.mime_type && !reply.deleted_at ? attachmentKind(reply.mime_type) : null
+        }
       : row.reply_to_message_id
         ? { id: row.reply_to_message_id, missing: true }
         : null,
@@ -200,6 +308,7 @@ export function messagePublic(row) {
       originalName: file.original_name,
       mimeType: file.mime_type,
       size: file.size,
+      kind: attachmentKind(file.mime_type),
       url: `/api/files/${file.id}`,
       previewUrl: file.mime_type.startsWith("image/") || file.mime_type.startsWith("video/") ? `/api/files/${file.id}` : null
     }))

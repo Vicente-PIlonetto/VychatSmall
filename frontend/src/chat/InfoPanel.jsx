@@ -1,0 +1,400 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Check, ChevronDown, Wallet, LogOut, MessageSquare, Pencil, Search, ShieldCheck, Trash2, UserMinus, UserPlus, X } from "lucide-react";
+import { api, fileUrl } from "../lib/api.js";
+import { formatTime, lastSeenLabel, listDate } from "../lib/format.js";
+import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
+import { PhotoPicker } from "./Sidebar.jsx";
+import { plainText } from "./Message.jsx";
+
+export default function InfoPanel({ mode, ...props }) {
+  return (
+    <aside className="aside" key={mode}>
+      {mode === "search" ? <SearchPanel {...props} /> : <DetailsPanel {...props} />}
+    </aside>
+  );
+}
+
+function SearchPanel({ entry, me, onClose, onJump }) {
+  const [query, setQuery] = useState("");
+  const normalized = query.trim().toLowerCase();
+  const results = useMemo(() => (normalized
+    ? entry.messages
+        .filter((message) => message.kind === "text" && !message.deletedAt && `${message.content} ${message.attachments?.map((file) => file.originalName).join(" ")}`.toLowerCase().includes(normalized))
+        .reverse()
+    : []), [entry.messages, normalized]);
+
+  return (
+    <>
+      <header className="aside-header">
+        <IconButton label="Fechar" onClick={onClose}><X size={20} /></IconButton>
+        <h2>Pesquisar mensagens</h2>
+      </header>
+      <div className="drawer-search">
+        <label className="search-field">
+          <Search size={17} />
+          <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar…" />
+        </label>
+      </div>
+      <div className="aside-body">
+        {!normalized && <p className="list-empty">Procure por palavras ou nomes de arquivos desta conversa.</p>}
+        {normalized && results.length === 0 && <p className="list-empty">Nenhuma mensagem com “{query}”.</p>}
+        {results.map((message) => (
+          <button key={message.id} className="search-hit" onClick={() => onJump(message.id)}>
+            <small>{listDate(message.createdAt)}{listDate(message.createdAt).includes(":") ? "" : ` · ${formatTime(message.createdAt)}`}</small>
+            <span>
+              {message.senderId === me.id ? "Você: " : entry.conversation.type === "group" ? `${message.senderName}: ` : ""}
+              <Highlight text={plainText(message.content) || message.attachments?.[0]?.originalName || ""} query={normalized} />
+            </span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Highlight({ text, query }) {
+  const index = text.toLowerCase().indexOf(query);
+  if (index < 0) return text;
+  const start = Math.max(0, index - 30);
+  return (
+    <>
+      {start > 0 && "…"}
+      {text.slice(start, index)}
+      <mark>{text.slice(index, index + query.length)}</mark>
+      {text.slice(index + query.length, index + query.length + 80)}
+    </>
+  );
+}
+
+function DetailsPanel({ token, me, entry, online, usersById, summary, onClose, onOpenDirect, onLeft, onJump, onOpenTasks, onOpenCommissions, toast }) {
+  const { conversation, messages } = entry;
+  const isGroup = conversation.type === "group";
+  const amAdmin = conversation.myRole === "admin";
+  const peer = conversation.peer ? { ...conversation.peer, ...(usersById.get(conversation.peer.id) || {}) } : null;
+  const [requests, setRequests] = useState([]);
+  const [available, setAvailable] = useState([]);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [title, setTitle] = useState(conversation.title || "");
+  const [memberMenu, setMemberMenu] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [confirm, setConfirm] = useState(null);
+  const [editingDescription, setEditingDescription] = useState(false);
+  const [description, setDescription] = useState(conversation.description || "");
+
+  useEffect(() => {
+    setDescription(conversation.description || "");
+  }, [conversation.description]);
+
+  const saveDescription = () => run(async () => {
+    await api(`/api/groups/${conversation.id}`, { token, method: "PATCH", json: { description } });
+    setEditingDescription(false);
+  });
+
+  useEffect(() => {
+    setTitle(conversation.title || "");
+  }, [conversation.title]);
+
+  useEffect(() => {
+    if (!isGroup) return;
+    api(`/api/groups/${conversation.id}/settings`, { token })
+      .then((data) => {
+        setRequests(data.requests);
+        setAvailable(data.availableUsers);
+      })
+      .catch(() => {});
+  }, [conversation.id, conversation.members.length, isGroup, token]);
+
+  const media = useMemo(() => messages
+    .filter((message) => !message.deletedAt)
+    .flatMap((message) => (message.attachments || []).filter((file) => file.kind === "image" && !file.localUrl).map((file) => ({ file, message })))
+    .slice(-9)
+    .reverse(), [messages]);
+
+  async function run(action, success) {
+    try {
+      await action();
+      if (success) toast(success);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  const saveTitle = () => run(async () => {
+    if (!title.trim() || title.trim() === conversation.title) return setEditingTitle(false);
+    await api(`/api/groups/${conversation.id}`, { token, method: "PATCH", json: { title } });
+    setEditingTitle(false);
+  });
+
+  const changePhoto = ({ file }) => run(async () => {
+    const body = new FormData();
+    body.append("avatar", file);
+    const { avatarUrl } = await api("/api/avatars", { token, method: "POST", body });
+    await api(`/api/groups/${conversation.id}`, { token, method: "PATCH", json: { avatarUrl } });
+  });
+
+  const decide = (request, approve) => run(async () => {
+    await api(`/api/groups/join-requests/${request.id}`, { token, method: "PATCH", json: { approve } });
+    setRequests((current) => current.filter((item) => item.id !== request.id));
+  }, approve ? `${request.user.displayName} entrou no grupo.` : "Pedido recusado.");
+
+  return (
+    <>
+      <header className="aside-header">
+        <IconButton label="Fechar" onClick={onClose}><X size={20} /></IconButton>
+        <h2>{isGroup ? "Dados do grupo" : "Dados do contato"}</h2>
+      </header>
+      <div className="aside-body">
+        <section className="info-hero">
+          {isGroup ? (
+            <PhotoPicker url={conversation.avatarUrl} name={conversation.title} onPick={changePhoto} disabled={!amAdmin} />
+          ) : (
+            <Avatar src={peer?.avatarUrl} name={peer?.displayName} size={132} tint={peer?.id} />
+          )}
+          {editingTitle ? (
+            <div className="inline-edit center">
+              <input autoFocus maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => {
+                if (event.key === "Enter") saveTitle();
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setEditingTitle(false);
+                }
+              }} />
+              <IconButton label="Salvar" onClick={saveTitle}><Check size={18} /></IconButton>
+            </div>
+          ) : (
+            <h3 className="info-name">
+              {isGroup ? conversation.title : peer?.displayName}
+              {isGroup && amAdmin && <IconButton label="Renomear grupo" className="tiny" onClick={() => setEditingTitle(true)}><Pencil size={15} /></IconButton>}
+            </h3>
+          )}
+          <p className="info-sub">
+            {isGroup
+              ? `Grupo · ${conversation.members.length} ${conversation.members.length === 1 ? "participante" : "participantes"}`
+              : `@${peer?.username} · ${online.has(peer?.id) ? "online" : lastSeenLabel(peer?.lastSeenAt) || "offline"}`}
+          </p>
+        </section>
+
+        {isGroup && (
+          <section className="info-block">
+            <span className="block-label">
+              sobre o projeto
+              {amAdmin && !editingDescription && <IconButton label="Editar descrição" className="tiny" onClick={() => setEditingDescription(true)}><Pencil size={15} /></IconButton>}
+            </span>
+            {editingDescription ? (
+              <div className="inline-edit">
+                <textarea autoFocus rows={4} maxLength={1000} value={description} onChange={(event) => setDescription(event.target.value)} onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setEditingDescription(false);
+                  }
+                }} />
+                <IconButton label="Salvar" onClick={saveDescription}><Check size={18} /></IconButton>
+              </div>
+            ) : (
+              <p>{conversation.description || <span className="muted">{amAdmin ? "Descreva o objetivo, prazos e links importantes do grupo." : "Sem descrição."}</span>}</p>
+            )}
+          </section>
+        )}
+
+        <section className="info-block">
+          <span className="block-label">pendências</span>
+          <div className="task-summary">
+            <button onClick={onOpenTasks}><strong>{summary?.tasks?.open || 0}</strong><span>abertas</span></button>
+            <button onClick={onOpenTasks}><strong>{summary?.tasks?.mine || 0}</strong><span>com você</span></button>
+            <button className={summary?.tasks?.late ? "late" : ""} onClick={onOpenTasks}><strong>{summary?.tasks?.late || 0}</strong><span>atrasadas</span></button>
+          </div>
+        </section>
+
+        {isGroup && (
+          <section className="info-block">
+            <span className="block-label">comissões</span>
+            <button className="action-row" onClick={onOpenCommissions}>
+              <span className="action-icon"><Wallet size={20} /></span>
+              {amAdmin ? "Lançar e acompanhar comissões" : "Ver minhas comissões"}
+            </button>
+          </section>
+        )}
+
+        {!isGroup && (
+          <section className="info-block">
+            <span className="block-label">recado</span>
+            <p>{peer?.about || <span className="muted">Sem recado.</span>}</p>
+          </section>
+        )}
+
+        {media.length > 0 && (
+          <section className="info-block">
+            <span className="block-label">fotos recentes</span>
+            <div className="media-strip">
+              {media.map(({ file, message }) => (
+                <button key={file.id} onClick={() => onJump(message.id)}>
+                  <img src={fileUrl(file, token)} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {isGroup && amAdmin && requests.length > 0 && (
+          <section className="info-block">
+            <span className="block-label">pedidos para entrar · {requests.length}</span>
+            {requests.map((request) => (
+              <div key={request.id} className="member-row">
+                <Avatar src={request.user.avatarUrl} name={request.user.displayName} size={40} />
+                <span className="row-main"><strong className="ellipsis">{request.user.displayName}</strong><small>@{request.user.username}</small></span>
+                <button className="btn small ghost" onClick={() => decide(request, false)}>Recusar</button>
+                <button className="btn small primary" onClick={() => decide(request, true)}>Aprovar</button>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {isGroup && (
+          <section className="info-block">
+            <span className="block-label">{conversation.members.length} participantes</span>
+            {amAdmin && (
+              <button className="action-row" onClick={() => setAdding(true)}>
+                <span className="action-icon"><UserPlus size={20} /></span>Adicionar participantes
+              </button>
+            )}
+            {conversation.members.map((member) => (
+              <div key={member.id} className="member-row">
+                <Avatar src={member.avatarUrl} name={member.displayName} size={40} online={online.has(member.id)} />
+                <span className="row-main">
+                  <strong className="ellipsis">{member.id === me.id ? "Você" : member.displayName}</strong>
+                  <small className="ellipsis">{member.about || `@${member.username}`}</small>
+                </span>
+                {member.groupRole === "admin" && <span className="role-tag">Admin</span>}
+                {member.id !== me.id && (
+                  <IconButton label="Opções do participante" className="tiny" onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setMemberMenu({ x: rect.right, y: rect.bottom, member });
+                  }}><ChevronDown size={18} /></IconButton>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
+
+        <section className="info-block danger-zone">
+          {isGroup ? (
+            <>
+              <button className="action-row danger" onClick={() => setConfirm("leave")}><span className="action-icon"><LogOut size={20} /></span>Sair do grupo</button>
+              {amAdmin && <button className="action-row danger" onClick={() => setConfirm("delete")}><span className="action-icon"><Trash2 size={20} /></span>Apagar grupo</button>}
+            </>
+          ) : null}
+        </section>
+      </div>
+
+      {memberMenu && (
+        <PopMenu x={memberMenu.x} y={memberMenu.y} onClose={() => setMemberMenu(null)}>
+          <MenuItem icon={<MessageSquare size={17} />} onClick={() => { setMemberMenu(null); onOpenDirect(memberMenu.member.id); }}>
+            Conversar com {memberMenu.member.displayName.split(" ")[0]}
+          </MenuItem>
+          {amAdmin && (
+            <MenuItem icon={<ShieldCheck size={17} />} onClick={() => {
+              const { member } = memberMenu;
+              setMemberMenu(null);
+              run(() => api(`/api/groups/${conversation.id}/members/${member.id}`, { token, method: "PATCH", json: { role: member.groupRole === "admin" ? "member" : "admin" } }));
+            }}>
+              {memberMenu.member.groupRole === "admin" ? "Remover como admin" : "Tornar admin"}
+            </MenuItem>
+          )}
+          {amAdmin && (
+            <MenuItem icon={<UserMinus size={17} />} danger onClick={() => {
+              const { member } = memberMenu;
+              setMemberMenu(null);
+              setConfirm({ remove: member });
+            }}>Remover do grupo</MenuItem>
+          )}
+        </PopMenu>
+      )}
+
+      {adding && (
+        <AddMembersDialog
+          users={available}
+          online={online}
+          onClose={() => setAdding(false)}
+          onAdd={(ids) => run(async () => {
+            await api(`/api/groups/${conversation.id}/members`, { token, method: "POST", json: { userIds: ids } });
+            setAdding(false);
+          })}
+        />
+      )}
+
+      {confirm === "leave" && (
+        <Dialog title={`Sair de “${conversation.title}”?`} onClose={() => setConfirm(null)} actions={<>
+          <button className="btn ghost" onClick={() => setConfirm(null)}>Cancelar</button>
+          <button className="btn danger" onClick={() => run(async () => {
+            await api(`/api/groups/${conversation.id}/leave`, { token, method: "POST" });
+            setConfirm(null);
+            onLeft();
+          }, "Você saiu do grupo.")}>Sair do grupo</button>
+        </>}>
+          <p>Você deixa de receber as mensagens deste grupo.{amAdmin && conversation.members.filter((member) => member.groupRole === "admin").length === 1 && conversation.members.length > 1 ? " Como você é o único admin, o participante mais antigo vira admin." : ""}</p>
+        </Dialog>
+      )}
+
+      {confirm === "delete" && (
+        <Dialog title={`Apagar “${conversation.title}”?`} onClose={() => setConfirm(null)} actions={<>
+          <button className="btn ghost" onClick={() => setConfirm(null)}>Cancelar</button>
+          <button className="btn danger" onClick={() => run(async () => {
+            await api(`/api/groups/${conversation.id}`, { token, method: "DELETE" });
+            setConfirm(null);
+            onLeft();
+          }, "Grupo apagado.")}>Apagar grupo</button>
+        </>}>
+          <p>Todas as mensagens e arquivos do grupo serão apagados para todos os participantes.</p>
+        </Dialog>
+      )}
+
+      {confirm?.remove && (
+        <Dialog title={`Remover ${confirm.remove.displayName}?`} onClose={() => setConfirm(null)} actions={<>
+          <button className="btn ghost" onClick={() => setConfirm(null)}>Cancelar</button>
+          <button className="btn danger" onClick={() => run(async () => {
+            await api(`/api/groups/${conversation.id}/members/${confirm.remove.id}`, { token, method: "DELETE" });
+            setConfirm(null);
+          })}>Remover</button>
+        </>}>
+          <p>{confirm.remove.displayName} deixa de ver as novas mensagens do grupo.</p>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function AddMembersDialog({ users, online, onClose, onAdd }) {
+  const [selected, setSelected] = useState([]);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const list = users.filter((user) => `${user.displayName} ${user.username}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <Dialog title="Adicionar participantes" onClose={onClose} className="wide" actions={<>
+      <button className="btn ghost" onClick={onClose}>Cancelar</button>
+      <button className="btn primary" disabled={!selected.length || busy} onClick={async () => {
+        setBusy(true);
+        await onAdd(selected);
+        setBusy(false);
+      }}>{busy ? <Spinner /> : `Adicionar${selected.length ? ` (${selected.length})` : ""}`}</button>
+    </>}>
+      <label className="search-field">
+        <Search size={17} />
+        <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar nome" />
+      </label>
+      <div className="dialog-list">
+        {list.length === 0 && <p className="list-empty">{users.length ? "Ninguém com esse nome." : "Todos já estão no grupo."}</p>}
+        {list.map((user) => {
+          const on = selected.includes(user.id);
+          return (
+            <button key={user.id} className={`contact-row ${on ? "selected" : ""}`} onClick={() => setSelected((current) => (on ? current.filter((id) => id !== user.id) : [...current, user.id]))}>
+              <Avatar src={user.avatarUrl} name={user.displayName} size={40} online={online.has(user.id)} />
+              <span className="row-main"><strong className="ellipsis">{user.displayName}</strong><small>@{user.username}</small></span>
+              <span className={`checkbox ${on ? "on" : ""}`}><Check size={14} /></span>
+            </button>
+          );
+        })}
+      </div>
+    </Dialog>
+  );
+}

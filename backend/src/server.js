@@ -25,6 +25,7 @@ const server = http.createServer(app);
 const io = attachSocket(server);
 
 app.use("/avatars", express.static(path.join(config.uploadDir, "avatars")));
+app.use("/stickers", express.static(path.join(config.uploadDir, "stickers"), { maxAge: "30d", immutable: true }));
 app.use("/api/admin", adminApiRouter());
 app.use("/api", apiRouter(io));
 app.get("/health", (_req, res) => res.json({ status: "ok" }));

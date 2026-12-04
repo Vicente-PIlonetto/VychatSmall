@@ -1,19 +1,29 @@
 {
-  "name": "VyChat Small",
+  "id": "/",
+  "name": "VyChat",
   "short_name": "VyChat",
-  "description": "Chat corporativo interno",
-  "start_url": "/",
+  "description": "Conversas, grupos, chamadas e pendências da equipe",
+  "lang": "pt-BR",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#0b5fd7",
   "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "categories": ["business", "productivity", "social"],
   "icons": [
-    {
-      "src": "/icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Pendências", "short_name": "Pendências", "url": "/?view=tasks", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Chamadas", "short_name": "Chamadas", "url": "/?view=calls", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Não lidas", "short_name": "Não lidas", "url": "/?view=unread", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/mobile.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Conversas no celular" },
+    { "src": "/screenshots/desktop.png", "sizes": "1440x880", "type": "image/png", "form_factor": "wide", "label": "Conversa com pendências" }
   ]
 }

@@ -1,0 +1,533 @@
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  EllipsisVertical,
+  Info,
+  ListChecks,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Smile,
+  Sticker as StickerIcon,
+  Wallet,
+  Pencil,
+  Phone,
+  Pin,
+  PinOff,
+  Reply,
+  Search,
+  Trash2,
+  X
+} from "lucide-react";
+import { api, fileUrl } from "../lib/api.js";
+import { dayLabel, DELETE_FOR_ALL_WINDOW_MS, EDIT_WINDOW_MS, formatTime, lastSeenLabel, sameDay } from "../lib/format.js";
+import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
+import { Logo } from "./Login.jsx";
+import Message, { receiptFor } from "./Message.jsx";
+import EmojiPicker from "../ui/EmojiPicker.jsx";
+import ZoomImage from "../ui/ZoomImage.jsx";
+import { createSticker, saveSticker } from "../lib/sticker.js";
+import Composer from "./Composer.jsx";
+import { CallButton } from "./Voice.jsx";
+
+const GROUP_WINDOW_MS = 5 * 60 * 1000;
+
+export function EmptyChat({ loading }) {
+  return (
+    <section className="chat empty-chat">
+      {loading ? <Spinner size={28} /> : (
+        <div className="empty-inner">
+          <Logo size={64} />
+          <h2>VyChat</h2>
+          <p>Escolha uma conversa na lista ou comece uma nova.</p>
+          <p className="kbd-hint"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> nova conversa · <kbd>Esc</kbd> fecha a conversa</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function ChatView(props) {
+  const { token, me, entry, summary, usersById, online, typing, highlight, onHighlightDone, toast } = props;
+  const { conversation, messages, hasMore } = entry;
+  const listRef = useRef(null);
+  const composerRef = useRef(null);
+  const nearBottom = useRef(true);
+  const loadingOlder = useRef(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [menu, setMenu] = useState(null);
+  const [headerMenu, setHeaderMenu] = useState(null);
+  const [toDelete, setToDelete] = useState(null);
+  const [viewer, setViewer] = useState(null);
+  const [newBelow, setNewBelow] = useState(0);
+  const [showJump, setShowJump] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [flashId, setFlashId] = useState(null);
+  const isGroup = conversation.type === "group";
+  const peer = conversation.peer;
+  const amAdmin = conversation.myRole === "admin";
+
+  // Divisor "mensagens não lidas", calculado só ao abrir.
+  const mountedAt = useRef(Date.now());
+  const unreadMarker = useRef(undefined);
+  if (unreadMarker.current === undefined) {
+    const myLastRead = conversation.members.find((member) => member.id === me.id)?.lastReadAt || "";
+    const unreadFromOthers = messages.filter((message) => message.senderId !== me.id && message.kind === "text" && message.createdAt > myLastRead);
+    const count = Math.max(summary?.unread || 0, unreadFromOthers.length);
+    const firstUnread = count > 0 ? messages.filter((message) => message.senderId !== me.id && message.kind === "text").slice(-count)[0] : null;
+    unreadMarker.current = firstUnread ? { id: firstUnread.id, count } : null;
+  }
+
+  /* ── Rolagem ── */
+
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const marker = unreadMarker.current && el.querySelector(".unread-divider");
+    if (marker) el.scrollTop = marker.offsetTop - 80;
+    else el.scrollTop = el.scrollHeight;
+  }, []);
+
+  const lastId = messages[messages.length - 1]?.id;
+  const firstId = messages[0]?.id;
+  const prevLast = useRef(lastId);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    // Mensagens antigas carregadas no topo: mantém a posição visual.
+    if (loadingOlder.current && firstId !== loadingOlder.current.firstId) {
+      el.scrollTop = el.scrollHeight - loadingOlder.current.height + loadingOlder.current.top;
+      loadingOlder.current = null;
+      return;
+    }
+    if (lastId === prevLast.current) return;
+    prevLast.current = lastId;
+    const last = messages[messages.length - 1];
+    if (last?.senderId === me.id || nearBottom.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      setNewBelow(0);
+    } else if (last?.kind === "text") {
+      setNewBelow((count) => count + 1);
+    }
+  }, [lastId, firstId, messages, me.id]);
+
+  function onScroll() {
+    const el = listRef.current;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    nearBottom.current = distance < 120;
+    setShowJump(distance > 400);
+    if (nearBottom.current && newBelow) setNewBelow(0);
+    if (el.scrollTop < 160 && hasMore && !loadingOlder.current) {
+      loadingOlder.current = { firstId, height: el.scrollHeight, top: el.scrollTop };
+      const pendingFirst = firstId;
+      props.onLoadOlder()
+        .catch(() => {})
+        .finally(() => setTimeout(() => {
+          if (loadingOlder.current?.firstId === pendingFirst) loadingOlder.current = null;
+        }, 60));
+    }
+  }
+
+  const jumpTo = useCallback((messageId) => {
+    const target = listRef.current?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
+    if (!target) {
+      toast("Essa mensagem é antiga demais para aparecer aqui.");
+      return;
+    }
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlashId(messageId);
+    setTimeout(() => setFlashId(null), 1600);
+  }, [toast]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    jumpTo(highlight);
+    onHighlightDone();
+  }, [highlight, jumpTo, onHighlightDone]);
+
+  /* ── Ações de mensagem ── */
+
+  async function react(message, emoji) {
+    setMenu(null);
+    try {
+      await api(`/api/messages/${message.id}/reactions`, { token, method: "POST", json: { emoji } });
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  function startReply(message) {
+    setMenu(null);
+    setEditing(null);
+    setReplyTo({ ...message, attachments: message.attachments?.map((file) => ({ ...file, previewSrc: file.kind === "image" ? file.localUrl || fileUrl(file, token) : null })) });
+    composerRef.current?.focus();
+  }
+
+  function startEdit(message) {
+    setMenu(null);
+    setReplyTo(null);
+    setEditing(message);
+    composerRef.current?.setText(message.content);
+  }
+
+  async function saveEdit(message, content) {
+    setEditing(null);
+    if (content === message.content) return;
+    try {
+      await api(`/api/messages/${message.id}`, { token, method: "PATCH", json: { content } });
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function remove(message, scope) {
+    setToDelete(null);
+    try {
+      await api(`/api/messages/${message.id}?scope=${scope}`, { token, method: "DELETE" });
+      if (scope === "me") props.onHide(message.id);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  const canEdit = (message) => message.senderId === me.id && message.kind === "text" && !message.sticker && !message.deletedAt && message.content
+    && Date.now() - Date.parse(message.createdAt) < EDIT_WINDOW_MS;
+  const canDeleteForAll = (message) => !message.deletedAt && (message.kind === "text" || message.kind === "sticker")
+    && ((message.senderId === me.id && Date.now() - Date.parse(message.createdAt) < DELETE_FOR_ALL_WINDOW_MS) || (isGroup && amAdmin));
+
+  function editLast() {
+    const last = [...messages].reverse().find((message) => message.senderId === me.id && message.kind === "text" && !message.pending);
+    if (last && canEdit(last)) {
+      startEdit(last);
+      return true;
+    }
+    return false;
+  }
+
+  /* ── Cabeçalho ── */
+
+  const typers = Object.values(typing);
+  let subtitle;
+  if (typers.length) {
+    const action = typers[0].recording ? "gravando áudio…" : "digitando…";
+    subtitle = <span className="typing-line">{isGroup ? `${typers.map((item) => item.name.split(" ")[0]).join(", ")} ${typers.length > 1 ? "estão" : "está"} ${action}` : action}</span>;
+  } else if (isGroup) {
+    subtitle = [...conversation.members.filter((member) => member.id !== me.id).map((member) => member.displayName.split(" ")[0]), "Você"].join(", ");
+  } else if (peer) {
+    subtitle = online.has(peer.id) ? "online" : lastSeenLabel(usersById.get(peer.id)?.lastSeenAt || peer.lastSeenAt);
+  }
+
+  /* ── Lista com separadores ── */
+
+  const rows = useMemo(() => {
+    const out = [];
+    messages.forEach((message, index) => {
+      const previous = messages[index - 1];
+      if (!previous || !sameDay(previous.createdAt, message.createdAt)) {
+        out.push({ type: "day", key: `day-${message.createdAt}`, label: dayLabel(message.createdAt) });
+      }
+      if (unreadMarker.current?.id === message.id) {
+        out.push({ type: "unread", key: "unread", count: unreadMarker.current.count });
+      }
+      const continued = previous && previous.kind === "text" && message.kind === "text" && previous.senderId === message.senderId
+        && sameDay(previous.createdAt, message.createdAt)
+        && Date.parse(message.createdAt) - Date.parse(previous.createdAt) < GROUP_WINDOW_MS
+        && unreadMarker.current?.id !== message.id;
+      out.push({ type: "message", key: message.id, message, continued });
+    });
+    return out;
+  }, [messages]);
+
+  const mediaList = useMemo(() => messages.flatMap((message) => (message.deletedAt ? [] : (message.attachments || [])
+    .filter((file) => file.kind === "image" || file.kind === "video")
+    .map((file) => ({ file, message })))), [messages]);
+
+  return (
+    <section
+      className="chat"
+      onDragOver={(event) => {
+        if ([...event.dataTransfer.types].includes("Files")) {
+          event.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        composerRef.current?.addFiles(event.dataTransfer.files);
+      }}
+    >
+      <header className="chat-header">
+        <IconButton label="Voltar" className="back-btn" onClick={props.onBack}><ArrowLeft size={22} /></IconButton>
+        <IconButton
+          label={props.focusMode ? "Mostrar conversas (Ctrl+Shift+F)" : "Modo foco: esconder conversas (Ctrl+Shift+F)"}
+          className={`focus-btn ${props.focusMode ? "on" : ""}`}
+          onClick={props.onToggleFocus}
+        >
+          {props.focusMode ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
+          {props.focusMode && props.unreadElsewhere > 0 && <em className="rail-badge focus-badge">{props.unreadElsewhere}</em>}
+        </IconButton>
+        <button className="chat-ident" onClick={props.onInfo}>
+          <Avatar src={conversation.avatarUrl} name={conversation.title} size={42} />
+          <span className="ident-text">
+            <strong className="ellipsis">{conversation.title || "Grupo"}</strong>
+            <small className="ellipsis">{subtitle}</small>
+          </span>
+        </button>
+        <div className="header-actions">
+          <button
+            className={`tasks-btn ${props.tasksOpen ? "on" : ""} ${summary?.tasks?.late ? "late" : ""}`}
+            title="Pendências"
+            onClick={props.onTasks}
+          >
+            <ListChecks size={18} />
+            <span>pendências</span>
+            {summary?.tasks?.open > 0 && <em>{summary.tasks.open}</em>}
+          </button>
+          {(isGroup || peer) && <CallButton voice={props.voice} conversation={conversation} />}
+          <IconButton label="Pesquisar na conversa" onClick={props.onSearch}><Search size={20} /></IconButton>
+          <IconButton label="Mais opções" onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setHeaderMenu({ x: rect.right - 4, y: rect.bottom + 4 });
+          }}><EllipsisVertical size={20} /></IconButton>
+        </div>
+      </header>
+
+      <div className="messages" ref={listRef} onScroll={onScroll}>
+        <div className="messages-inner">
+          {hasMore ? (
+            <div className="older-loader"><Spinner /></div>
+          ) : (
+            <div className="chat-start">
+              {isGroup ? "Início do grupo." : `Início da conversa com ${conversation.title}.`}
+            </div>
+          )}
+          {rows.map((row) => {
+            if (row.type === "day") return <div key={row.key} className="day-chip"><span>{row.label}</span></div>;
+            if (row.type === "unread") {
+              return <div key={row.key} className="unread-divider"><span>{row.count} {row.count === 1 ? "mensagem não lida" : "mensagens não lidas"}</span></div>;
+            }
+            const { message } = row;
+            const mine = message.senderId === me.id;
+            return (
+              <Message
+                key={message.clientId || message.id}
+                animate={Date.parse(message.createdAt) > mountedAt.current - 500}
+                message={message}
+                mine={mine}
+                meId={me.id}
+                group={isGroup}
+                continued={row.continued}
+                status={mine ? receiptFor(message, conversation, me.id) : null}
+                token={token}
+                highlighted={flashId === message.id}
+                usersById={usersById}
+                onMenu={setMenu}
+                onReact={react}
+                onReply={startReply}
+                onJump={jumpTo}
+                onOpenMedia={(msg, file) => setViewer(mediaList.findIndex((item) => item.file.id === file.id))}
+                onRetry={props.onRetry}
+                onOpenTask={props.onTasks}
+                onJoinCall={() => props.voice.join(conversation.id)}
+                callActive={Boolean(props.voice.rooms[conversation.id])}
+                onDiscard={props.onDiscard}
+              />
+            );
+          })}
+          {typers.length > 0 && (
+            <div className="msg-row theirs typing-bubble-row">
+              <div className="bubble typing-bubble"><i /><i /><i /></div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {(showJump || newBelow > 0) && (
+        <button className="jump-btn" aria-label="Ir para o fim" onClick={() => {
+          listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+          setNewBelow(0);
+        }}>
+          <ArrowDown size={17} />
+          {newBelow > 0 && <span>{newBelow} {newBelow === 1 ? "nova" : "novas"}</span>}
+        </button>
+      )}
+
+      <Composer
+        ref={composerRef}
+        token={token}
+        conversationId={conversation.id}
+        meId={me.id}
+        socket={props.socket}
+        replyTo={replyTo}
+        editing={editing}
+        onCancelContext={() => {
+          setReplyTo(null);
+          setEditing(null);
+        }}
+        onSend={(payload) => {
+          setReplyTo(null);
+          nearBottom.current = true;
+          props.onSend(payload);
+        }}
+        onEdit={saveEdit}
+        onEditLast={editLast}
+        toast={toast}
+      />
+
+      {dragging && (
+        <div className="drop-zone"><div>Solte para anexar</div></div>
+      )}
+
+      {menu && (
+        <PopMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} className={menu.picker ? "picker" : ""}>
+          {menu.picker ? (
+            <EmojiPicker
+              mode="react"
+              chosen={(menu.message.reactions || []).filter((item) => item.userId === me.id).map((item) => item.emoji)}
+              onPick={(emoji) => react(menu.message, emoji)}
+            />
+          ) : (
+            <>
+              {!menu.message.deletedAt && (
+                <MenuItem icon={<Smile size={17} />} onClick={() => setMenu({ ...menu, picker: true })}>Reagir</MenuItem>
+              )}
+              {!menu.message.deletedAt && <MenuItem icon={<Reply size={17} />} onClick={() => startReply(menu.message)}>Responder</MenuItem>}
+              {menu.message.content && !menu.message.deletedAt && (
+                <MenuItem icon={<Copy size={17} />} onClick={() => {
+                  navigator.clipboard?.writeText(menu.message.content);
+                  setMenu(null);
+                  toast("Mensagem copiada.");
+                }}>Copiar</MenuItem>
+              )}
+              {canEdit(menu.message) && <MenuItem icon={<Pencil size={17} />} onClick={() => startEdit(menu.message)}>Editar</MenuItem>}
+              {menu.message.kind === "sticker" && !menu.message.deletedAt && (
+                <MenuItem icon={<StickerIcon size={17} />} onClick={() => {
+                  const url = menu.message.content;
+                  setMenu(null);
+                  saveSticker(token, url).then(() => toast("Figurinha salva.")).catch((error) => toast(error.message, "error"));
+                }}>Salvar figurinha</MenuItem>
+              )}
+              {menu.message.attachments?.some((file) => file.kind === "image") && !menu.message.deletedAt && (
+                <MenuItem icon={<StickerIcon size={17} />} onClick={async () => {
+                  const file = menu.message.attachments.find((item) => item.kind === "image");
+                  setMenu(null);
+                  try {
+                    const blob = await (await fetch(file.localUrl || fileUrl(file, token))).blob();
+                    await createSticker(token, blob);
+                    toast("Figurinha criada. Está na aba de figurinhas.");
+                  } catch (error) {
+                    toast(error.message || "Não foi possível criar a figurinha.", "error");
+                  }
+                }}>Criar figurinha</MenuItem>
+              )}
+              {!menu.message.deletedAt && (
+                <MenuItem icon={<ListChecks size={17} />} onClick={() => {
+                  const source = menu.message;
+                  setMenu(null);
+                  props.onCreateTask(source);
+                }}>Criar pendência</MenuItem>
+              )}
+              <div className="menu-sep" />
+              <MenuItem icon={<Trash2 size={17} />} danger onClick={() => {
+                setToDelete(menu.message);
+                setMenu(null);
+              }}>Apagar</MenuItem>
+            </>
+          )}
+        </PopMenu>
+      )}
+
+      {headerMenu && (
+        <PopMenu x={headerMenu.x} y={headerMenu.y} onClose={() => setHeaderMenu(null)}>
+          <MenuItem icon={<Info size={17} />} onClick={() => { setHeaderMenu(null); props.onInfo(); }}>{isGroup ? "Dados do grupo" : "Dados do contato"}</MenuItem>
+          {isGroup && (
+            <MenuItem icon={<Wallet size={17} />} onClick={() => { setHeaderMenu(null); props.onCommissions(); }}>Comissões</MenuItem>
+          )}
+          <MenuItem icon={summary?.pinnedAt ? <PinOff size={17} /> : <Pin size={17} />} onClick={() => { setHeaderMenu(null); props.onPin(); }}>
+            {summary?.pinnedAt ? "Desafixar conversa" : "Fixar conversa"}
+          </MenuItem>
+          <MenuItem icon={<X size={17} />} onClick={() => { setHeaderMenu(null); props.onBack(); }}>Fechar conversa</MenuItem>
+        </PopMenu>
+      )}
+
+      {toDelete && (
+        <Dialog title="Apagar mensagem?" onClose={() => setToDelete(null)} className="delete-dialog">
+          <div className="stacked-actions">
+            {canDeleteForAll(toDelete) && (
+              <button className="btn danger-text" onClick={() => remove(toDelete, "all")}>Apagar para todos</button>
+            )}
+            <button className="btn danger-text" onClick={() => remove(toDelete, "me")}>Apagar para mim</button>
+            <button className="btn ghost" onClick={() => setToDelete(null)}>Cancelar</button>
+          </div>
+        </Dialog>
+      )}
+
+      {viewer != null && viewer >= 0 && mediaList[viewer] && (
+        <MediaViewer
+          items={mediaList}
+          index={viewer}
+          token={token}
+          meId={me.id}
+          onIndex={setViewer}
+          onClose={() => setViewer(null)}
+          onReply={(message) => {
+            setViewer(null);
+            startReply(message);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function MediaViewer({ items, index, token, meId, onIndex, onClose, onReply }) {
+  const { file, message } = items[index];
+  const src = file.localUrl || fileUrl(file, token);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+      if (event.key === "ArrowLeft" && index > 0) onIndex(index - 1);
+      if (event.key === "ArrowRight" && index < items.length - 1) onIndex(index + 1);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [index, items.length, onClose, onIndex]);
+
+  return (
+    <div className="viewer" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <header className="viewer-bar">
+        <div>
+          <strong>{message.senderId === meId ? "Você" : message.senderName}</strong>
+          <small>{dayLabel(message.createdAt)} às {formatTime(message.createdAt)}</small>
+        </div>
+        <div className="viewer-actions">
+          <IconButton label="Responder" onClick={() => onReply(message)}><Reply size={20} /></IconButton>
+          <a className="icon-btn" href={fileUrl(file, token, true)} download={file.originalName} aria-label="Baixar" title="Baixar"><Download size={20} /></a>
+          <IconButton label="Fechar" onClick={onClose}><X size={22} /></IconButton>
+        </div>
+      </header>
+      <div className="viewer-stage" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+        {index > 0 && <IconButton label="Anterior" className="viewer-nav prev" onClick={() => onIndex(index - 1)}><ChevronLeft size={28} /></IconButton>}
+        {file.kind === "image"
+          ? <ZoomImage key={src} src={src} alt={file.originalName} onBackdrop={onClose} />
+          : <video key={src} src={src} controls autoPlay playsInline />}
+        {index < items.length - 1 && <IconButton label="Próxima" className="viewer-nav next" onClick={() => onIndex(index + 1)}><ChevronRight size={28} /></IconButton>}
+      </div>
+      {message.content && <p className="viewer-caption">{message.content}</p>}
+    </div>
+  );
+}
