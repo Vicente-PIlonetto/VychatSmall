@@ -16,6 +16,7 @@ import { STICKER_URL_RE, listStickers, removeSticker, saveSticker } from "../db/
 import { attachReceipt, canSeeReceipt, cancelScheduled, commissionRow, createPoll, listGoals, listScheduled, scheduleMessage, setGoal, setStatus, votePoll } from "../db/extras.js";
 import { acceptInvite, changeOwnPassword, checkInvite, logoutOtherDevices } from "../db/security.js";
 import { setDisappearing } from "../db/disappearing.js";
+import { iceServersFor } from "../turn.js";
 import { setWorkTools } from "../db/workTools.js";
 import { attachPreview, clearPreview } from "../db/linkPreviews.js";
 import { previewImagePath } from "../db/previewFiles.js";
@@ -378,12 +379,12 @@ export function apiRouter(io) {
 
   /* ── Chamadas: servidores ICE (STUN/TURN) ── */
 
-  router.get("/voice/config", authenticate, (_req, res) => {
-    let iceServers = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+  router.get("/voice/config", authenticate, (req, res) => {
+    let iceServers = iceServersFor(req.user.id);
     try {
       if (process.env.ICE_SERVERS) iceServers = JSON.parse(process.env.ICE_SERVERS);
     } catch {
-      // ICE_SERVERS inválido: mantém o STUN padrão.
+      // ICE_SERVERS inválido: mantém o padrão (STUN + TURN do .env).
     }
     res.json({ iceServers });
   });
