@@ -43,7 +43,7 @@ const DEFAULTS = {
   theme: "glass",
   accent: "cobalt",
   enterToSend: true,
-  glass: true,
+  fx: "light",
   pushToTalk: false,
   pttKey: "KeyV",
   shareQuality: "balanced",
@@ -69,6 +69,9 @@ function read() {
       if (stored.theme === "oled") stored.theme = "glass";
       stored.glassMigrated = true;
     }
+    // "glass" (liga/desliga) virou "fx" com três níveis.
+    if (stored.glass === false && !stored.fx) stored.fx = "off";
+    delete stored.glass;
     return { ...DEFAULTS, ...stored };
   } catch {
     return { ...DEFAULTS };
@@ -78,7 +81,8 @@ function read() {
 export function applyPrefs(prefs) {
   const root = document.documentElement;
   root.dataset.theme = prefs.theme;
-  root.dataset.glass = prefs.glass ? "on" : "off";
+  root.dataset.glass = prefs.fx === "off" ? "off" : "on";
+  root.dataset.fx = prefs.fx;
   root.dataset.text = prefs.textSize;
   root.dataset.wallpaper = prefs.wallpaper;
   root.style.setProperty("--wall-dim", String((prefs.wallpaperDim || 0) / 100));

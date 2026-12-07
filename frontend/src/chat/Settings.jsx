@@ -178,9 +178,13 @@ function Appearance({ token, toast }) {
       <div className="setting-row">
         <span>
           <strong>Efeito vidro</strong>
-          <small>Painéis translúcidos sobre a luz da conversa aberta. Desligue se o celular ficar lento.</small>
+          <small>{{ light: "Leve: vidro sobre a luz da conversa, rápido em qualquer aparelho.", max: "Máximo: desfoque real atrás de tudo e luz em movimento. Mais bonito, mais pesado.", off: "Desligado: superfícies sólidas." }[prefs.fx] || ""}</small>
         </span>
-        <Toggle on={prefs.glass} onChange={() => setPrefs({ glass: !prefs.glass })} label="Efeito vidro" />
+      </div>
+      <div className="segmented fx-choices" role="radiogroup" aria-label="Efeito vidro">
+        {[["off", "Desligado"], ["light", "Leve"], ["max", "Máximo"]].map(([id, label]) => (
+          <button key={id} role="radio" aria-checked={prefs.fx === id} className={prefs.fx === id ? "on" : ""} onClick={() => setPrefs({ fx: id })}>{label}</button>
+        ))}
       </div>
       <div className="setting-group">
         <span className="setting-label">cor de destaque</span>
@@ -368,6 +372,25 @@ function Notifications({ token, toast, onPushChange }) {
       <SoundToggle />
       {isIos() && status !== "install" && <p className="hint">No iPhone, as notificações só chegam pelo app instalado na tela de início.</p>}
     </section>
+  );
+}
+
+function SoundToggle() {
+  const [prefs, setPrefs] = usePrefs();
+  return (
+    <div className="setting-row">
+      <span>
+        <strong>Sons</strong>
+        <small>Toque curto ao chegar mensagem ou pendência enquanto o VyChat está aberto.</small>
+      </span>
+      <span className="row-actions">
+        <button className="btn ghost small" onClick={() => {
+          setPrefs({ sounds: true });
+          setTimeout(() => playSound("message"), 50);
+        }}>Ouvir</button>
+        <Toggle on={prefs.sounds} label="Sons" onChange={() => setPrefs({ sounds: !prefs.sounds })} />
+      </span>
+    </div>
   );
 }
 
