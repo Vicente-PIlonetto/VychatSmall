@@ -1974,3 +1974,15 @@ button.voice-face:disabled { cursor: default; opacity: 1; }
 .ptt-btn { touch-action: none; user-select: none; -webkit-user-select: none; }
 .ptt-btn.live { background: var(--ok) !important; color: #fff !important; }
 .key-capture { min-width: 120px; }
+
+.share-menu { width: 300px; padding: 10px; display: grid; gap: 4px; }
+.share-menu-title { padding: 2px 6px 6px; }
+.share-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 6px; border-radius: 8px; text-align: left; color: var(--ink); }
+.share-option:hover { background: var(--panel-3); }
+.share-option > span:last-child { display: grid; }
+.share-option small { color: var(--ink-3); font-size: 12px; }
+.share-radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink-3); flex: none; }
+.share-option.on .share-radio { border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--pop), inset 0 0 0 8px var(--accent); }
+.share-audio { display: flex; gap: 8px; align-items: center; padding: 8px 6px; font-size: 13px; color: var(--ink-2); }
+.share-audio input { accent-color: var(--accent); }
+.share-go { margin-top: 6px; justify-content: center; }

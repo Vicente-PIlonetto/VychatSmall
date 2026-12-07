@@ -44,6 +44,8 @@ const DEFAULTS = {
   enterToSend: true,
   pushToTalk: false,
   pttKey: "KeyV",
+  shareQuality: "balanced",
+  shareAudio: true,
   textSize: "normal",
   wallpaper: "none",
   wallpaperDim: 0,

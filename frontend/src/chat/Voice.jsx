@@ -17,11 +17,12 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { keyLabel } from "../lib/keys.js";
-import { getPrefs, usePrefs } from "../lib/prefs.js";
+import { getPrefs, setPrefs, usePrefs } from "../lib/prefs.js";
+import { SHARE_PRESETS } from "../lib/shareQuality.js";
 import { createRingtone } from "../lib/audio.js";
 import { formatDuration } from "../lib/format.js";
 import { screenShareSupported, VoiceSession } from "../lib/voice.js";
-import { Avatar, IconButton } from "../ui/index.jsx";
+import { Avatar, IconButton, PopMenu } from "../ui/index.jsx";
 import { PersonVolume, playSound, SoundboardButton } from "./Soundboard.jsx";
 
 /* ───────────── Estado global das chamadas ───────────── */
@@ -218,12 +219,16 @@ export function useVoice({ socket, me, toast, conversations }) {
         toast(error?.name === "NotAllowedError" ? "Permita o acesso à câmera." : "Câmera indisponível.", "error");
       }
     },
+    setShareQuality: (quality) => {
+      setPrefs({ shareQuality: quality });
+      sessionRef.current?.setShareQuality(quality);
+    },
     toggleShare: async () => {
       const session = sessionRef.current;
       if (!session) return;
       try {
         if (session.screenStream) session.stopShare();
-        else await session.startShare();
+        else await session.startShare({ quality: getPrefs().shareQuality, audio: getPrefs().shareAudio });
       } catch (error) {
         if (error?.name !== "NotAllowedError") toast("Não foi possível compartilhar a tela.", "error");
       }
@@ -237,6 +242,7 @@ export function useVoice({ socket, me, toast, conversations }) {
 export function VoiceDock({ voice, conversations, onOpenConversation, toast }) {
   const { call, rooms } = voice;
   const [volumeFor, setVolumeFor] = useState(null);
+  const [shareMenu, setShareMenu] = useState(null);
   const [now, setNow] = useState(Date.now());
   const inCall = Boolean(call);
   useEffect(() => {
@@ -308,7 +314,10 @@ export function VoiceDock({ voice, conversations, onOpenConversation, toast }) {
           {call.camera ? <VideoIcon size={18} /> : <VideoOff size={18} />}
         </IconButton>
         {screenShareSupported() && (
-          <IconButton label={call.sharing ? "Parar de compartilhar" : "Compartilhar tela"} className={call.sharing ? "live" : ""} onClick={voice.toggleShare}>
+          <IconButton label={call.sharing ? "Transmissão: qualidade ou parar" : "Compartilhar tela"} className={call.sharing ? "live" : ""} onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setShareMenu({ x: rect.left, y: rect.top - 8 });
+          }}>
             {call.sharing ? <MonitorOff size={18} /> : <MonitorUp size={18} />}
           </IconButton>
         )}
@@ -317,11 +326,45 @@ export function VoiceDock({ voice, conversations, onOpenConversation, toast }) {
           <PanelTopOpen size={18} />
         </IconButton>
       </div>
+      {shareMenu && (
+        <ShareMenu x={shareMenu.x} y={shareMenu.y} call={call} voice={voice} onClose={() => setShareMenu(null)} />
+      )}
       {volumeFor && (
         <PersonVolume x={volumeFor.x} y={volumeFor.y} user={volumeFor.user}
           onChange={(value) => voice.setUserVolume(volumeFor.user.id, value)} onClose={() => setVolumeFor(null)} />
       )}
     </div>
+  );
+}
+
+/* ───────────── Qualidade da transmissão de tela ───────────── */
+
+function ShareMenu({ x, y, call, voice, onClose }) {
+  const [prefs] = usePrefs();
+  const selected = call.sharing ? call.shareQuality : prefs.shareQuality;
+  return (
+    <PopMenu x={x} y={y} onClose={onClose} className="share-menu">
+      <strong className="share-menu-title">{call.sharing ? "qualidade da transmissão" : "compartilhar tela"}</strong>
+      <div role="radiogroup" aria-label="Qualidade">
+        {SHARE_PRESETS.map((preset) => (
+          <button key={preset.id} role="radio" aria-checked={selected === preset.id} className={`share-option ${selected === preset.id ? "on" : ""}`}
+            onClick={() => (call.sharing ? voice.setShareQuality(preset.id) : setPrefs({ shareQuality: preset.id }))}>
+            <span className="share-radio" />
+            <span><strong>{preset.label}</strong><small>{preset.hint}</small></span>
+          </button>
+        ))}
+      </div>
+      {!call.sharing && (
+        <label className="share-audio">
+          <input type="checkbox" checked={prefs.shareAudio} onChange={() => setPrefs({ shareAudio: !prefs.shareAudio })} />
+          Transmitir o som do PC (Chrome/Edge no Windows)
+        </label>
+      )}
+      {(call.peers.length || 0) > 2 && <p className="muted small-hint">Com {call.peers.length} pessoas assistindo, a qualidade é dividida para caber na sua internet.</p>}
+      <button className={`btn ${call.sharing ? "danger" : "primary"} share-go`} onClick={() => { onClose(); voice.toggleShare(); }}>
+        {call.sharing ? <><MonitorOff size={16} /> Parar de compartilhar</> : <><MonitorUp size={16} /> Compartilhar</>}
+      </button>
+    </PopMenu>
   );
 }
 

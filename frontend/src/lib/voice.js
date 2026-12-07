@@ -1,4 +1,5 @@
 import { getVolume, setVolume, volumePlan } from "./volumes.js";
+import { contentHintFor, displayConstraints, senderEncoding } from "./shareQuality.js";
 /*
  * Sessão de voz em malha (cada participante conecta direto com os outros).
  * Usa "perfect negotiation" para permitir ligar/desligar o compartilhamento de
@@ -45,6 +46,7 @@ export class VoiceSession {
       ptt: this.ptt,
       talking: this.talking,
       sharing: Boolean(this.screenStream),
+      shareQuality: this.shareQuality || "balanced",
       localScreen: this.screenStream,
       camera: Boolean(this.cameraStream),
       localCamera: this.cameraStream,
@@ -106,7 +108,11 @@ export class VoiceSession {
     this.peers.set(socketId, peer);
 
     this.localStream?.getTracks().forEach((track) => pc.addTrack(track, this.localStream));
-    if (this.screenStream) this.addScreenTo(peer);
+    if (this.screenStream) {
+      this.addScreenTo(peer);
+      // Mais gente assistindo: a taxa de cada cópia muda.
+      this.peers.forEach((other) => other !== peer && this.tuneScreenSenders(other));
+    }
     if (this.cameraStream) this.addCameraTo(peer);
 
     pc.onnegotiationneeded = async () => {
@@ -214,6 +220,7 @@ export class VoiceSession {
     this.meters.delete(socketId);
     this.speaking.delete(socketId);
     this.peers.delete(socketId);
+    if (this.screenStream) this.peers.forEach((other) => this.tuneScreenSenders(other));
     this.emitChange();
   }
 
@@ -296,13 +303,42 @@ export class VoiceSession {
   addScreenTo(peer) {
     this.send(peer.socketId, { screenStream: this.screenStream.id });
     peer.screenSenders = this.screenStream.getTracks().map((track) => peer.pc.addTrack(track, this.screenStream));
+    this.tuneScreenSenders(peer);
   }
 
-  async startShare() {
+  /** Aplica a taxa e o fps do perfil no envio da tela (tenta de novo até a negociação terminar). */
+  tuneScreenSenders(peer, attempt = 0) {
+    const encoding = senderEncoding(this.shareQuality, this.peers.size);
+    const pending = (peer.screenSenders || []).filter((sender) => sender.track?.kind === "video").map(async (sender) => {
+      const params = sender.getParameters();
+      if (!params.encodings?.length) throw new Error("ainda sem encodings");
+      params.encodings[0].maxBitrate = encoding.maxBitrate;
+      params.encodings[0].maxFramerate = encoding.maxFramerate;
+      params.degradationPreference = contentHintFor(this.shareQuality) === "detail" ? "maintain-resolution" : "maintain-framerate";
+      await sender.setParameters(params);
+    });
+    Promise.all(pending).catch(() => {
+      if (attempt < 8 && this.screenStream) setTimeout(() => this.tuneScreenSenders(peer, attempt + 1), 750);
+    });
+  }
+
+  /** Troca a qualidade no meio da transmissão. */
+  async setShareQuality(quality) {
+    this.shareQuality = quality;
+    const track = this.screenStream?.getVideoTracks()[0];
+    if (!track) return this.emitChange();
+    track.contentHint = contentHintFor(quality);
+    await track.applyConstraints(displayConstraints(quality, false).video).catch(() => {});
+    this.peers.forEach((peer) => this.tuneScreenSenders(peer));
+    this.emitChange();
+  }
+
+  async startShare({ quality = "balanced", audio = true } = {}) {
     if (this.screenStream) return;
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 24, max: 30 } }, audio: true });
+    this.shareQuality = quality;
+    const stream = await navigator.mediaDevices.getDisplayMedia({ ...displayConstraints(quality, audio), systemAudio: audio ? "include" : "exclude" });
     this.screenStream = stream;
-    stream.getVideoTracks()[0].contentHint = "detail";
+    stream.getVideoTracks()[0].contentHint = contentHintFor(quality);
     stream.getVideoTracks()[0].onended = () => this.stopShare();
     this.peers.forEach((peer) => this.addScreenTo(peer));
     this.socket.emit("voice:update", { sharing: true });
