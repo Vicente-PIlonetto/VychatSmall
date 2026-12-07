@@ -28,8 +28,8 @@ export function adminApiRouter() {
       const user = createUser({ username, displayName, password, role });
       audit(req.user.id, "Criou conta", user.displayName, `@${user.username} · ${role === "admin" ? "admin" : "usuário"}`);
       res.status(201).json({ user });
-    } catch {
-      res.status(409).json({ error: "Usuário já existe." });
+    } catch (error) {
+      res.status(409).json({ error: error.message === "Nome de usuário reservado." ? error.message : "Usuário já existe." });
     }
   });
 

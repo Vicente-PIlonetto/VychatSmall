@@ -13,15 +13,16 @@ import { removeSubscription, saveSubscription, sendPush, vapidPublicKey } from "
 import { createTask, deleteTask, listMyTasks, listTasks, updateTask } from "../db/tasks.js";
 import { createChannel, deleteChannel, listChannels, renameChannel } from "../db/channels.js";
 import { STICKER_URL_RE, listStickers, removeSticker, saveSticker } from "../db/stickers.js";
-import { attachReceipt, canSeeReceipt, cancelScheduled, commissionRow, createPoll, listGoals, listScheduled, scheduleMessage, setGoal, setStatus, votePoll } from "../db/extras.js";
+import { attachReceipt, canSeeReceipt, cancelScheduled, updateScheduled, commissionRow, createPoll, listGoals, listScheduled, scheduleMessage, setGoal, setStatus, votePoll } from "../db/extras.js";
 import { acceptInvite, changeOwnPassword, checkInvite, logoutOtherDevices } from "../db/security.js";
 import { setDisappearing } from "../db/disappearing.js";
 import { iceServersFor } from "../turn.js";
+import { announceNewMessage } from "../notify.js";
 import { setWorkTools } from "../db/workTools.js";
 import { attachPreview, clearPreview } from "../db/linkPreviews.js";
 import { previewImagePath } from "../db/previewFiles.js";
 import { extractFirstUrl } from "../linkPreview.js";
-import { conversationLibrary, forwardMessage, listPinnedMessages, messagesAround, pinMessage, saveMentions, searchMessages } from "../db/work.js";
+import { conversationLibrary, forwardMessage, listPinnedMessages, messagesAround, pinMessage, searchMessages } from "../db/work.js";
 import { createCommission, deleteCommission, listCommissions, updateCommission } from "../db/commissions.js";
 import {
   addGroupMembers,
@@ -261,6 +262,13 @@ export function apiRouter(io) {
     if (!result) return res.status(404).json({ error: "Conversa não encontrada." });
     if (result.error) return res.status(400).json(result);
     res.status(201).json(result);
+  });
+
+  router.patch("/scheduled/:id", authenticate, json, (req, res) => {
+    const result = updateScheduled(req.params.id, req.user.id, req.body || {});
+    if (!result) return res.status(404).json({ error: "Agendamento não encontrado." });
+    if (result.error) return res.status(400).json(result);
+    res.json(result);
   });
 
   router.delete("/scheduled/:id", authenticate, (req, res) => res.json(cancelScheduled(req.params.id, req.user.id)));
@@ -653,36 +661,8 @@ export function apiRouter(io) {
       replyToMessageId: req.body.replyToMessageId || null,
       attachments
     });
-    // Garante que todos os dispositivos dos membros estejam na sala (conversa direta nova).
-    memberIdsOf(req.params.id).forEach((userId) => io.in(`user:${userId}`).socketsJoin(req.params.id));
-    const mentioned = saveMentions(message);
-    const withMentions = mentioned.length ? getMessage(message.id) : message;
-    io.to(req.params.id).emit("message:new", { ...withMentions, clientId: req.body.clientId || null });
-    res.status(201).json({ message: withMentions });
-    schedulePreview(io, message.id);
-    if (mentioned.length) {
-      sendPush(mentioned, {
-        title: conversation.type === "group" ? conversation.title : req.user.display_name,
-        body: message.expiresAt ? `${req.user.display_name} mencionou você` : `${req.user.display_name} mencionou você: ${message.content.slice(0, 140)}`,
-        icon: "/icons/icon-192.png",
-        tag: `mention-${message.id}`,
-        conversationId: conversation.id
-      });
-    }
-
-    const kind = message.attachments[0]?.kind;
-    // Mensagem temporária: o push não leva o conteúdo (fica no celular depois de vencer).
-    const body = message.expiresAt ? "Nova mensagem" : (message.kind === "sticker" ? "Figurinha" : message.content.trim())
-      || { image: "📷 Foto", video: "🎥 Vídeo", audio: "🎤 Mensagem de voz", file: `📄 ${message.attachments[0]?.originalName || "Documento"}` }[kind]
-      || "Nova mensagem";
-    const isGroup = conversation.type === "group";
-    sendPush(conversation.members.filter((member) => member.id !== req.user.id).map((member) => member.id), {
-      title: isGroup ? conversation.title : req.user.display_name,
-      body: isGroup ? `${req.user.display_name}: ${body}` : body,
-      icon: (isGroup ? conversation.avatarUrl : req.user.avatar_url) || "/icons/icon-192.png",
-      tag: conversation.id,
-      conversationId: conversation.id
-    });
+    const announced = announceNewMessage(io, message, { clientId: req.body.clientId || null, preview: schedulePreview });
+    res.status(201).json({ message: announced });
   });
 
   router.patch("/messages/:id", authenticate, json, (req, res) => {

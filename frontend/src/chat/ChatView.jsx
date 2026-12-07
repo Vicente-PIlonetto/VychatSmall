@@ -426,7 +426,8 @@ export default function ChatView(props) {
           props.onSend(payload);
         }}
         onEdit={saveEdit}
-        members={isGroup ? conversation.members.filter((member) => member.id !== me.id && !member.deletedAt) : []}
+        members={conversation.members.filter((member) => member.id !== me.id && !member.deletedAt)}
+        isGroup={isGroup}
         onEditLast={editLast}
         toast={toast}
       />

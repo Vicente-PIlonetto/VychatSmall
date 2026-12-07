@@ -13,7 +13,7 @@ import { startReminders } from "./reminders.js";
 import { dueScheduled } from "./db/extras.js";
 import { sweepExpired } from "./db/disappearing.js";
 import { sweepOrphanPreviews } from "./db/linkPreviews.js";
-import { memberIdsOf } from "./db/repository.js";
+import { announceNewMessage } from "./notify.js";
 
 migrate();
 
@@ -46,11 +46,7 @@ startReminders();
 
 // Mensagens agendadas: confere a cada 15 s.
 setInterval(() => {
-  dueScheduled().forEach((message) => {
-    memberIdsOf(message.conversationId).forEach((userId) => io.in(`user:${userId}`).socketsJoin(message.conversationId));
-    io.to(message.conversationId).emit("message:new", message);
-    schedulePreview(io, message.id);
-  });
+  dueScheduled().forEach((message) => announceNewMessage(io, message, { preview: schedulePreview }));
 }, 15000);
 
 // Mensagens temporárias: apaga as vencidas a cada 60 s.

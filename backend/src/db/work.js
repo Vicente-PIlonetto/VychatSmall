@@ -22,6 +22,13 @@ export function saveMentions(message) {
   const usernames = [...new Set([...message.content.matchAll(/(^|[\s(])@([\w.-]{2,40})/g)].map((match) => match[2].toLowerCase()))];
   if (!usernames.length) return [];
   const members = memberIdsOf(message.conversationId);
+  const isGroup = db.prepare("SELECT type FROM conversations WHERE id = ?").get(message.conversationId)?.type === "group";
+  if (isGroup && usernames.some((name) => name === "todos" || name === "all")) {
+    const everyone = members.filter((id) => id !== message.senderId);
+    const insertAll = db.prepare("INSERT OR IGNORE INTO message_mentions (message_id, user_id) VALUES (?, ?)");
+    everyone.forEach((id) => insertAll.run(message.id, id));
+    return everyone;
+  }
   const rows = db.prepare(`SELECT id, username FROM users WHERE lower(username) IN (${usernames.map(() => "?").join(",")}) AND deleted_at IS NULL`).all(...usernames);
   const ids = rows.filter((row) => members.includes(row.id) && row.id !== message.senderId).map((row) => row.id);
   const insert = db.prepare("INSERT OR IGNORE INTO message_mentions (message_id, user_id) VALUES (?, ?)");

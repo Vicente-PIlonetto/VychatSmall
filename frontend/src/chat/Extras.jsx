@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { BarChart3, CalendarClock, Check, Plus, Trash2, X } from "lucide-react";
+import { BarChart3, CalendarClock, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { Avatar, Dialog, IconButton, Spinner } from "../ui/index.jsx";
 
@@ -132,16 +132,18 @@ function preset(kind) {
   return toLocalInput(date);
 }
 
-export function ScheduleDialog({ token, conversationId, initialText = "", onClose, onScheduled, toast }) {
-  const [text, setText] = useState(initialText);
-  const [when, setWhen] = useState(preset("hour"));
+export function ScheduleDialog({ token, conversationId, initialText = "", editing = null, onClose, onScheduled, toast }) {
+  const [text, setText] = useState(editing ? editing.content : initialText);
+  const [when, setWhen] = useState(editing ? toLocalInput(new Date(editing.sendAt)) : preset("hour"));
   const [busy, setBusy] = useState(false);
 
   async function save() {
     setBusy(true);
     try {
-      await api(`/api/conversations/${conversationId}/scheduled`, { token, method: "POST", json: { content: text, sendAt: new Date(when).toISOString() } });
-      toast(`Mensagem agendada para ${new Date(when).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.`);
+      const json = { content: text, sendAt: new Date(when).toISOString() };
+      if (editing) await api(`/api/scheduled/${editing.id}`, { token, method: "PATCH", json });
+      else await api(`/api/conversations/${conversationId}/scheduled`, { token, method: "POST", json });
+      toast(`Mensagem ${editing ? "reagendada" : "agendada"} para ${new Date(when).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.`);
       onScheduled?.();
       onClose();
     } catch (error) {
@@ -151,9 +153,9 @@ export function ScheduleDialog({ token, conversationId, initialText = "", onClos
   }
 
   return (
-    <Dialog title="agendar mensagem" onClose={onClose} actions={<>
+    <Dialog title={editing ? "editar agendamento" : "agendar mensagem"} onClose={onClose} actions={<>
       <button className="btn ghost" onClick={onClose}>Cancelar</button>
-      <button className="btn primary" disabled={!text.trim() || busy} onClick={save}>{busy ? <Spinner /> : <><CalendarClock size={16} /> Agendar</>}</button>
+      <button className="btn primary" disabled={!text.trim() || busy} onClick={save}>{busy ? <Spinner /> : <><CalendarClock size={16} /> {editing ? "Salvar" : "Agendar"}</>}</button>
     </>}>
       <div className="form-stack">
         <label className="field">
@@ -177,10 +179,12 @@ export function ScheduleDialog({ token, conversationId, initialText = "", onClos
 export function ScheduledBar({ token, conversationId, version, toast }) {
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     api(`/api/conversations/${conversationId}/scheduled`, { token }).then((data) => setItems(data.scheduled)).catch(() => {});
-  }, [conversationId, token, version]);
+  }, [conversationId, token, version, reload]);
 
   // Some sozinho quando o horário passa.
   useEffect(() => {
@@ -204,6 +208,7 @@ export function ScheduledBar({ token, conversationId, version, toast }) {
                   <strong>{new Date(item.sendAt).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</strong>
                   <small className="ellipsis-2">{item.content}</small>
                 </span>
+                <IconButton label="Editar" onClick={() => setEditing(item)}><Pencil size={17} /></IconButton>
                 <IconButton label="Cancelar envio" className="danger" onClick={async () => {
                   await api(`/api/scheduled/${item.id}`, { token, method: "DELETE" }).catch((error) => toast(error.message, "error"));
                   setItems((current) => current.filter((row) => row.id !== item.id));
@@ -212,6 +217,16 @@ export function ScheduledBar({ token, conversationId, version, toast }) {
             ))}
           </div>
         </Dialog>
+      )}
+      {editing && (
+        <ScheduleDialog
+          token={token}
+          conversationId={conversationId}
+          editing={editing}
+          onClose={() => setEditing(null)}
+          onScheduled={() => setReload((value) => value + 1)}
+          toast={toast}
+        />
       )}
     </>
   );

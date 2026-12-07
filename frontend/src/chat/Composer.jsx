@@ -1,10 +1,11 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { BarChart3, CalendarClock, FileText, Image as ImageIcon, Mic, Paperclip, Pencil, Send, Smile, Square, Trash2, X } from "lucide-react";
+import { BarChart3, CalendarClock, FileText, Image as ImageIcon, Mic, Paperclip, Pencil, Send, Smile, Square, Trash2, X, Users } from "lucide-react";
 import EmojiPicker from "../ui/EmojiPicker.jsx";
 import { startRecorder } from "../lib/audio.js";
 import { fileSize, formatDuration, nameColor } from "../lib/format.js";
 import { Avatar, IconButton, MenuItem, PopMenu } from "../ui/index.jsx";
 import { PollDialog, ScheduleDialog, ScheduledBar } from "./Extras.jsx";
+import { EVERYONE, mentionCandidates } from "../lib/mentions.js";
 import { getPrefs } from "../lib/prefs.js";
 import { MediaIcon, plainText, VoicePlayer } from "./Message.jsx";
 
@@ -12,7 +13,7 @@ import { MediaIcon, plainText, VoicePlayer } from "./Message.jsx";
 const drafts = new Map();
 const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
 
-const Composer = forwardRef(function Composer({ members = [], token, conversationId, meId, socket, replyTo, editing, onCancelContext, onSend, onEdit, onEditLast, toast }, ref) {
+const Composer = forwardRef(function Composer({ members = [], isGroup = false, token, conversationId, meId, socket, replyTo, editing, onCancelContext, onSend, onEdit, onEditLast, toast }, ref) {
   const [text, setText] = useState(() => drafts.get(conversationId) || "");
   const [files, setFiles] = useState([]);
   const [recording, setRecording] = useState(null);
@@ -115,10 +116,7 @@ const Composer = forwardRef(function Composer({ members = [], token, conversatio
     inputRef.current?.focus();
   }
 
-  const mentionMatches = mention
-    ? members.filter((member) => `${member.username} ${member.displayName}`.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "")
-        .includes(mention.query.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, ""))).slice(0, 6)
-    : [];
+  const mentionMatches = mention ? mentionCandidates(members, mention.query, { group: isGroup }) : [];
 
   function detectMention(el) {
     if (!members.length) return setMention(null);
@@ -340,7 +338,9 @@ const Composer = forwardRef(function Composer({ members = [], token, conversatio
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => chooseMention(member)}
             >
-              <Avatar src={member.avatarUrl} name={member.displayName} size={30} tint={member.id} />
+              {member === EVERYONE
+                ? <span className="mention-everyone"><Users size={17} /></span>
+                : <Avatar src={member.avatarUrl} name={member.displayName} size={30} tint={member.id} />}
               <strong className="ellipsis">{member.displayName}</strong>
               <small>@{member.username}</small>
             </button>

@@ -73,6 +73,18 @@ export function listScheduled(conversationId, userId) {
     .all(conversationId, userId).map((row) => ({ id: row.id, conversationId: row.conversation_id, content: row.content, sendAt: row.send_at }));
 }
 
+export function updateScheduled(id, userId, { content, sendAt }) {
+  const row = db.prepare("SELECT * FROM scheduled_messages WHERE id = ? AND sender_id = ?").get(id, userId);
+  if (!row) return null;
+  const text = String(content ?? row.content).trim();
+  const at = new Date(sendAt ?? row.send_at);
+  if (!text) return { error: "Escreva a mensagem." };
+  if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 30000) return { error: "Escolha um horário no futuro." };
+  if (at.getTime() > Date.now() + 365 * 864e5) return { error: "Agende para no máximo 1 ano à frente." };
+  db.prepare("UPDATE scheduled_messages SET content = ?, send_at = ? WHERE id = ?").run(text.slice(0, 5000), at.toISOString(), id);
+  return { scheduled: { id, conversationId: row.conversation_id, content: text.slice(0, 5000), sendAt: at.toISOString() } };
+}
+
 export function cancelScheduled(id, userId) {
   db.prepare("DELETE FROM scheduled_messages WHERE id = ? AND sender_id = ?").run(id, userId);
   return { ok: true };

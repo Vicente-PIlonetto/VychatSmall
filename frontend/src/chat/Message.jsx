@@ -45,6 +45,9 @@ function withMentions(text, mentions, meId, keyBase) {
   if (!mentions?.length) return formatMarks(text, keyBase);
   const byName = new Map(mentions.map((user) => [user.username.toLowerCase(), user]));
   return text.split(/(@[\w.-]{2,40})/g).map((part, index) => {
+    if (/^@(todos|all)$/i.test(part)) {
+      return <span key={`${keyBase}-${index}`} className={`mention ${mentions.some((user) => user.id === meId) ? "me" : ""}`}>{part}</span>;
+    }
     const user = part.startsWith("@") && byName.get(part.slice(1).toLowerCase());
     if (!user) return <React.Fragment key={`${keyBase}-${index}`}>{formatMarks(part, `${keyBase}-${index}`)}</React.Fragment>;
     return <span key={`${keyBase}-${index}`} className={`mention ${user.id === meId ? "me" : ""}`}>@{user.displayName}</span>;

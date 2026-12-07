@@ -40,7 +40,11 @@ export function findUserById(id) {
   return db.prepare("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL").get(id);
 }
 
+/** Nomes usados como menção coletiva (@todos): não podem virar usuário. */
+export const RESERVED_USERNAMES = ["todos", "all", "everyone", "here"];
+
 export function createUser({ username, displayName, password, role = "user" }) {
+  if (RESERVED_USERNAMES.includes(String(username || "").trim().toLowerCase())) throw new Error("Nome de usuário reservado.");
   const id = uuid();
   db.prepare(`
     INSERT INTO users (id, username, display_name, password_hash, role)

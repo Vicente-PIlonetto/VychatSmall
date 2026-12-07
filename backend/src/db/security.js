@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import { v4 as uuid } from "uuid";
 import { config } from "../config.js";
 import { db, userPublic } from "./database.js";
-import { createUser, findUserById, findUserByUsername } from "./repository.js";
+import { createUser, findUserById, findUserByUsername, RESERVED_USERNAMES } from "./repository.js";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS invites (
@@ -116,7 +116,7 @@ export function acceptInvite(token, { username, displayName, password }) {
   const name = String(username || "").trim().toLowerCase();
   if (!/^[a-z0-9._-]{3,30}$/.test(name)) return { error: "O usuário deve ter de 3 a 30 letras, números, ponto, traço ou sublinhado, sem espaços." };
   if (String(password || "").length < 6) return { error: "A senha precisa ter pelo menos 6 caracteres." };
-  if (findUserByUsername(name)) return { error: "Esse nome de usuário já existe. Escolha outro." };
+  if (findUserByUsername(name) || RESERVED_USERNAMES.includes(name)) return { error: "Esse nome de usuário já existe. Escolha outro." };
   let user;
   db.transaction(() => {
     user = createUser({ username: name, displayName: String(displayName || "").trim().slice(0, 40) || name, password, role: invite.role });
