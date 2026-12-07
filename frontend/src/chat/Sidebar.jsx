@@ -334,7 +334,8 @@ function NowStrip({ users = [], me, online, voiceRooms, games = [], conversation
     onOpenDirect(item.user.id);
   }
   return (
-    <div className="now-strip" role="list" aria-label="Agora">
+    <div className="now-strip" role="list" aria-label={`Online: ${items.length}`}>
+      <span className="now-label"><i aria-hidden="true" />online <b>{items.length}</b></span>
       <div className="now-scroll">
         {items.map((item) => (
           <button key={item.user.id} role="listitem" className={`now-person is-${item.kind}`} onClick={() => open(item)} title={`${item.user.displayName} · ${item.label}`}>
