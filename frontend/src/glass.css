@@ -408,3 +408,11 @@
 .home-unread { margin-left: auto; flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-style: normal; font-size: 12px; font-weight: 650; display: grid; place-items: center; }
 .home .kbd-hint { color: var(--ink-3); font-size: 12.5px; text-align: center; }
 @media (max-width: 760px) { .home-actions, .home-grid { grid-template-columns: 1fr; } }
+
+/* Faixa "Agora" compacta: só carinhas e o primeiro nome. */
+.now-strip { margin: 0 4px 6px; padding: 2px 2px 6px; border-radius: 0; background: none; box-shadow: none; border-bottom: 1px solid var(--edge, var(--line)); }
+.now-person { width: 52px; padding: 3px 1px 2px; border-radius: 10px; gap: 0; }
+.now-face { padding: 2px; }
+.now-name { max-width: 50px; font-size: 11px; font-weight: 550; margin-top: 2px; color: var(--ink-2); }
+.now-badge { font-size: 10px; right: -3px; bottom: -3px; }
+.now-badge:empty { width: 9px; height: 9px; right: 2px; bottom: 2px; box-shadow: 0 0 0 2px var(--glass-solid, var(--bg)); }

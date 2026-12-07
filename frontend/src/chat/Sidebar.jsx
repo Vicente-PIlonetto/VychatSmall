@@ -335,16 +335,14 @@ function NowStrip({ users = [], me, online, voiceRooms, games = [], conversation
   }
   return (
     <div className="now-strip" role="list" aria-label="Agora">
-      <span className="now-title">agora</span>
       <div className="now-scroll">
         {items.map((item) => (
           <button key={item.user.id} role="listitem" className={`now-person is-${item.kind}`} onClick={() => open(item)} title={`${item.user.displayName} · ${item.label}`}>
             <span className="now-face">
-              <Avatar src={item.user.avatarUrl} name={item.user.displayName} size={46} tint={item.user.id} />
+              <Avatar src={item.user.avatarUrl} name={item.user.displayName} size={34} tint={item.user.id} />
               <i className="now-badge" aria-hidden="true">{item.kind === "call" ? "🔊" : item.kind === "game" ? "🎮" : ""}</i>
             </span>
             <span className="now-name ellipsis">{item.user.displayName.split(" ")[0]}</span>
-            <small className="now-what ellipsis">{item.label}</small>
           </button>
         ))}
       </div>
