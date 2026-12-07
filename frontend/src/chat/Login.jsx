@@ -104,7 +104,14 @@ export default function Login({ admin = false, onLogin }) {
 export function Logo({ size = 44 }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      <rect width="48" height="48" fill="var(--accent)" />
+      <defs>
+        <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="color-mix(in oklab, var(--accent) 70%, #fff)" />
+          <stop offset="1" stopColor="var(--accent)" />
+        </linearGradient>
+      </defs>
+      <rect width="48" height="48" rx="14" fill="var(--accent)" />
+      <rect width="48" height="48" rx="14" fill="url(#logo-g)" />
       <path d="M12 14h6.4l5.6 14.2L29.6 14H36l-9.4 21.4h-5.2L12 14Z" fill="#fff" />
     </svg>
   );

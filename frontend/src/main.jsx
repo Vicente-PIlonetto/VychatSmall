@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/onest";
 import "./styles.css";
+import "./glass.css";
 import { applyPrefs, getPrefs, setPrefs } from "./lib/prefs.js";
 import ChatApp from "./chat/ChatApp.jsx";
 import AdminApp from "./admin/AdminApp.jsx";

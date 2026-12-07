@@ -175,6 +175,13 @@ function Appearance({ token, toast }) {
           ))}
         </div>
       </div>
+      <div className="setting-row">
+        <span>
+          <strong>Efeito vidro</strong>
+          <small>Painéis translúcidos sobre a luz da conversa aberta. Desligue se o celular ficar lento.</small>
+        </span>
+        <Toggle on={prefs.glass} onChange={() => setPrefs({ glass: !prefs.glass })} label="Efeito vidro" />
+      </div>
       <div className="setting-group">
         <span className="setting-label">cor de destaque</span>
         <div className="accent-grid">

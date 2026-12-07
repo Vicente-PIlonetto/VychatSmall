@@ -13,6 +13,7 @@ export const ACCENTS = [
 ];
 
 export const THEMES = [
+  { id: "glass", label: "Vidro" },
   { id: "oled", label: "Preto" },
   { id: "graphite", label: "Grafite" },
   { id: "light", label: "Claro" }
@@ -39,9 +40,10 @@ export const BLUR_OPTIONS = [
 ];
 
 const DEFAULTS = {
-  theme: "oled",
+  theme: "glass",
   accent: "cobalt",
   enterToSend: true,
+  glass: true,
   pushToTalk: false,
   pttKey: "KeyV",
   shareQuality: "balanced",
@@ -61,7 +63,13 @@ const KEY = "vychat_prefs";
 
 function read() {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+    const stored = JSON.parse(localStorage.getItem(KEY) || "{}");
+    // Uma vez: o antigo padrão "Preto" vira o novo padrão "Vidro".
+    if (!stored.glassMigrated) {
+      if (stored.theme === "oled") stored.theme = "glass";
+      stored.glassMigrated = true;
+    }
+    return { ...DEFAULTS, ...stored };
   } catch {
     return { ...DEFAULTS };
   }
@@ -70,6 +78,7 @@ function read() {
 export function applyPrefs(prefs) {
   const root = document.documentElement;
   root.dataset.theme = prefs.theme;
+  root.dataset.glass = prefs.glass ? "on" : "off";
   root.dataset.text = prefs.textSize;
   root.dataset.wallpaper = prefs.wallpaper;
   root.style.setProperty("--wall-dim", String((prefs.wallpaperDim || 0) / 100));
@@ -82,7 +91,7 @@ export function applyPrefs(prefs) {
   const accent = ACCENTS.find((item) => item.id === prefs.accent) || ACCENTS[0];
   root.style.setProperty("--accent", accent.value);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = prefs.theme === "light" ? "#f2f2f2" : prefs.theme === "graphite" ? "#1c1c1c" : "#000000";
+  if (meta) meta.content = prefs.theme === "light" ? "#f2f2f2" : prefs.theme === "graphite" ? "#1c1c1c" : prefs.theme === "glass" ? "#070812" : "#000000";
 }
 
 const listeners = new Set();

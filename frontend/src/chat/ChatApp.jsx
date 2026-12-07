@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { api, uploadWithProgress, useStoredSession } from "../lib/api.js";
-import { attachmentLabel } from "../lib/format.js";
+import { attachmentLabel, nameColor } from "../lib/format.js";
 import { Toasts, useToasts } from "../ui/index.jsx";
 import Login from "./Login.jsx";
 import Sidebar from "./Sidebar.jsx";
@@ -57,6 +57,22 @@ function Messenger({ session, setSession }) {
   const typingTimers = useRef({});
   cacheRef.current = cache;
   activeIdRef.current = activeId;
+
+  // A luz de fundo assume a cor da conversa aberta (a mesma do avatar).
+  const activeTint = (() => {
+    const open = conversations.find((item) => item.id === activeId);
+    return open ? (open.peer?.id || open.id) : null;
+  })();
+  useEffect(() => {
+    const root = document.documentElement.style;
+    if (activeTint) {
+      root.setProperty("--amb-1", nameColor(activeTint));
+      root.setProperty("--amb-2", nameColor(`${activeTint}~`));
+    } else {
+      root.removeProperty("--amb-1");
+      root.removeProperty("--amb-2");
+    }
+  }, [activeTint]);
 
   const callTargets = useMemo(() => [...conversations, ...channels.map((channel) => ({ ...channel, type: "channel" }))], [conversations, channels]);
   const voice = useVoice({ socket, me, toast, conversations: callTargets });

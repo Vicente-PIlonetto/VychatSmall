@@ -45,7 +45,7 @@ export function EmptyChat({ loading }) {
       {loading ? <Spinner size={28} /> : (
         <div className="empty-inner">
           <Logo size={64} />
-          <h2>VyChat</h2>
+          <h2>vychat</h2>
           <p>Escolha uma conversa na lista ou comece uma nova.</p>
           <p className="kbd-hint"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> nova conversa · <kbd>Esc</kbd> fecha a conversa</p>
         </div>

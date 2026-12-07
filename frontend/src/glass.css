@@ -1,0 +1,215 @@
+/* ─────────────────────────────────────────────
+   VyChat · vidro sobre a cor da conversa.
+   O app flutua sobre um campo de luz que assume a cor
+   da conversa aberta (a mesma do avatar); painéis são
+   placas de vidro fosco. Tudo aqui só vale com
+   data-glass="on" — desligado, volta o visual sólido.
+   ───────────────────────────────────────────── */
+
+@property --amb-1 { syntax: "<color>"; inherits: true; initial-value: #1f6fff; }
+@property --amb-2 { syntax: "<color>"; inherits: true; initial-value: #7a4cd6; }
+
+:root {
+  --amb-1: var(--accent);
+  --amb-2: #7a4cd6;
+  --field: #070812;
+  --glow: 1;
+  --glass: rgba(255, 255, 255, 0.05);
+  --glass-2: rgba(255, 255, 255, 0.085);
+  --glass-pop: rgba(20, 22, 32, 0.78);
+  --glass-solid: rgba(16, 18, 27, 0.92);
+  --edge: rgba(255, 255, 255, 0.09);
+  --edge-hi: rgba(255, 255, 255, 0.16);
+  --slab-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+  --frost: blur(28px) saturate(170%);
+  --slab-r: 22px;
+}
+:root[data-theme="oled"] { --field: #000; --glow: 0.45; --glass: rgba(255, 255, 255, 0.035); --glass-pop: rgba(14, 14, 18, 0.86); --glass-solid: rgba(8, 8, 10, 0.95); }
+:root[data-theme="graphite"] { --field: #121317; --glow: 0.7; }
+:root[data-theme="light"] {
+  --field: #eef0f6;
+  --glow: 0.55;
+  --glass: rgba(255, 255, 255, 0.55);
+  --glass-2: rgba(255, 255, 255, 0.75);
+  --glass-pop: rgba(255, 255, 255, 0.8);
+  --glass-solid: rgba(250, 251, 255, 0.94);
+  --edge: rgba(255, 255, 255, 0.75);
+  --edge-hi: rgba(255, 255, 255, 0.95);
+  --slab-shadow: 0 24px 60px rgba(30, 40, 80, 0.14);
+}
+
+/* ── Campo de luz ── */
+.ambient { display: none; }
+:root[data-glass="on"] .ambient {
+  display: block;
+  position: fixed;
+  inset: -12%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(52% 60% at 14% 18%, color-mix(in oklab, var(--amb-1) calc(var(--glow) * 92%), transparent), transparent 74%),
+    radial-gradient(56% 64% at 88% 82%, color-mix(in oklab, var(--amb-2) calc(var(--glow) * 78%), transparent), transparent 74%),
+    radial-gradient(40% 46% at 58% 42%, color-mix(in oklab, var(--accent) calc(var(--glow) * 34%), transparent), transparent 72%),
+    var(--field);
+  filter: blur(36px) saturate(1.15);
+  transition: --amb-1 0.9s ease, --amb-2 0.9s ease;
+}
+/* Grão fino: tira o degradê "de plástico" e dá corpo ao vidro. */
+:root[data-glass="on"] .ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ── Tokens dentro do vidro: superfícies viram camadas translúcidas ── */
+:root[data-glass="on"] {
+  --bg: var(--field);
+  --panel: transparent;
+  --panel-2: rgba(255, 255, 255, 0.05);
+  --panel-3: rgba(255, 255, 255, 0.085);
+  --panel-4: rgba(255, 255, 255, 0.14);
+  --line: rgba(255, 255, 255, 0.07);
+  --theirs: rgba(255, 255, 255, 0.1);
+  --chat-bg: transparent;
+  --pop: var(--glass-pop);
+  --overlay: rgba(5, 6, 12, 0.45);
+}
+:root[data-glass="on"][data-theme="light"] {
+  --panel-2: rgba(255, 255, 255, 0.5);
+  --panel-3: rgba(255, 255, 255, 0.72);
+  --panel-4: rgba(20, 30, 60, 0.1);
+  --line: rgba(20, 30, 60, 0.08);
+  --theirs: rgba(255, 255, 255, 0.82);
+  --overlay: rgba(230, 234, 245, 0.45);
+}
+
+/* ── Placas ── */
+:root[data-glass="on"] body { background: var(--field); }
+:root[data-glass="on"] .app { background: transparent; padding: 10px; gap: 10px; z-index: 1; }
+:root[data-glass="on"] .sidebar,
+:root[data-glass="on"] .chat,
+:root[data-glass="on"] .aside {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  border: 1px solid var(--edge);
+  border-radius: var(--slab-r);
+  box-shadow: var(--slab-shadow), inset 0 1px 0 var(--edge-hi);
+  overflow: hidden;
+}
+:root[data-glass="on"] .rail { background: rgba(255, 255, 255, 0.025); border-right: 1px solid var(--line); }
+:root[data-glass="on"] .chat-header,
+:root[data-glass="on"] .composer-wrap { background: rgba(255, 255, 255, 0.03); border-color: var(--line); }
+:root[data-glass="on"][data-theme="light"] .chat-header,
+:root[data-glass="on"][data-theme="light"] .composer-wrap { background: rgba(255, 255, 255, 0.35); }
+:root[data-glass="on"] .composer textarea { background: var(--panel-2); border: 1px solid var(--edge); }
+:root[data-glass="on"] .composer textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: var(--panel-3); }
+
+/* Lista: linha ativa ganha luz em vez de uma barra. */
+:root[data-glass="on"] .chat-row { margin: 1px 8px; width: calc(100% - 16px); border-radius: 14px; padding: 9px 10px; }
+:root[data-glass="on"] .chat-row.active { background: var(--panel-3); box-shadow: inset 0 1px 0 var(--edge-hi), 0 0 0 1px var(--edge); }
+
+/* Bolhas */
+:root[data-glass="on"] .theirs .bubble { box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--edge-hi); }
+:root[data-glass="on"] .mine .bubble:not(.sticker-bubble):not(.emoji-big) {
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 82%, #fff), var(--accent) 48%, color-mix(in oklab, var(--accent) 80%, #000));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 30%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+:root[data-glass="on"] .sticker-bubble,
+:root[data-glass="on"] .emoji-big { background: transparent !important; box-shadow: none !important; }
+
+/* Flutuantes: menus, diálogos, avisos, gaveta, chamada */
+:root[data-glass="on"] .pop-menu,
+:root[data-glass="on"] .msg-toolbar,
+:root[data-glass="on"] .mention-popup,
+:root[data-glass="on"] .toast {
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  border: 1px solid var(--edge);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--edge-hi);
+}
+:root[data-glass="on"] .pop-menu { border-radius: 16px; }
+:root[data-glass="on"] .toast { background: color-mix(in srgb, var(--accent) 78%, transparent); color: #fff; }
+:root[data-glass="on"] .toast.error { background: color-mix(in srgb, var(--danger) 80%, transparent); }
+:root[data-glass="on"] .dialog-backdrop { justify-content: center; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+:root[data-glass="on"] .dialog {
+  width: min(520px, calc(100% - 28px));
+  padding: 24px;
+  border-radius: var(--slab-r);
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  border: 1px solid var(--edge);
+  box-shadow: var(--slab-shadow), inset 0 1px 0 var(--edge-hi);
+}
+:root[data-glass="on"] .drawer { background: var(--glass-solid); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); }
+:root[data-glass="on"] .voice-dock { background: var(--panel-2); border-color: var(--edge); box-shadow: inset 0 1px 0 var(--edge-hi); }
+
+/* Configurações: as duas colunas também viram placas. */
+:root[data-glass="on"] .settings { background: transparent; padding: max(10px, env(safe-area-inset-top)) 10px 10px; gap: 10px; }
+:root[data-glass="on"] .settings::before { content: ""; position: fixed; inset: 0; z-index: -1; background: color-mix(in srgb, var(--field) 88%, transparent); -webkit-backdrop-filter: blur(40px); backdrop-filter: blur(40px); }
+:root[data-glass="on"] .settings-nav,
+:root[data-glass="on"] .settings-body {
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: var(--slab-r);
+  box-shadow: var(--slab-shadow), inset 0 1px 0 var(--edge-hi);
+}
+
+/* Login: o cartão vira vidro sobre a luz. */
+:root[data-glass="on"] .login { background: transparent; z-index: 1; }
+:root[data-glass="on"] .login-card { margin-right: 24px; width: auto; padding: 36px 32px; border-radius: var(--slab-r); background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); border: 1px solid var(--edge); box-shadow: var(--slab-shadow), inset 0 1px 0 var(--edge-hi); }
+:root[data-glass="on"] .login-art { background: transparent; }
+:root[data-glass="on"] .login-art .tile { background: rgba(255, 255, 255, calc(0.04 + var(--d) * 0.2)); border: 1px solid var(--edge); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+
+/* Avatares com borda de luz: não somem sobre fundos da mesma cor. */
+:root[data-glass="on"] .avatar { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 4px 14px rgba(0, 0, 0, 0.25); }
+:root[data-glass="on"] .day-chip span { background: var(--glass-pop); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); border: 1px solid var(--edge); }
+:root[data-glass="on"] .login-art .tile:not(:has(svg)) { background: rgba(255, 255, 255, 0.025); }
+
+/* ── Tipografia com mais corpo (vale com e sem vidro) ── */
+.empty-inner h2, .info-name { font-weight: 650; letter-spacing: -0.04em; }
+.block-label { font-size: 16px; font-weight: 620; letter-spacing: -0.01em; }
+.list-head h1, .page-head h1, .page-head h2, .aside-header h2, .drawer-header h2, .dialog h3, .login-brand h1 { font-weight: 650; letter-spacing: -0.035em; }
+.list-head h1 { font-size: 30px; }
+.page-head h1 { font-size: 36px; }
+.login-brand h1 { font-size: 44px; }
+
+/* ── Celular: tela cheia, sem bordas de placa ── */
+@media (max-width: 760px) {
+  :root[data-glass="on"] .app { padding: 0; gap: 0; padding-top: env(safe-area-inset-top); }
+  :root[data-glass="on"] .sidebar,
+  :root[data-glass="on"] .chat,
+  :root[data-glass="on"] .aside,
+  :root[data-glass="on"] .settings-nav,
+  :root[data-glass="on"] .settings-body { border-radius: 0; border: 0; box-shadow: none; }
+  :root[data-glass="on"] .settings { padding: env(safe-area-inset-top) 0 0; gap: 0; }
+  :root[data-glass="on"] .rail { background: var(--glass-pop); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); border-top: 1px solid var(--edge); }
+  :root[data-glass="on"] .login-card { margin: 0; border-radius: 0; }
+}
+
+/* Painel lateral sobreposto (telas médias): precisa cobrir o que está atrás. */
+@media (max-width: 1100px) {
+  :root[data-glass="on"] .aside { background: var(--glass-solid); }
+}
+
+/* Pediu menos transparência no sistema: volta para placas sólidas. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glass="on"] { --glass: var(--glass-solid); --glass-pop: var(--glass-solid); --frost: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-glass="on"] .ambient { transition: none; }
+}
+
+/* Amostra do tema "Vidro" na tela de personalização. */
+.t-glass .theme-sample { background: radial-gradient(70% 80% at 20% 20%, color-mix(in oklab, var(--accent) 70%, transparent), transparent), radial-gradient(70% 80% at 90% 90%, #7a4cd6aa, transparent), #070812; }
+.t-glass .theme-sample i { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+
+/* Rótulos da barra lateral legíveis sobre a luz. */
+:root[data-glass="on"] .rail-item { color: var(--ink-2); }
+:root[data-glass="on"] .rail-item.on { color: var(--ink); background: var(--panel-3); }
+.page-head.sub h2 { font-weight: 650; letter-spacing: -0.035em; }
+.settings-link strong { font-weight: 560; }
