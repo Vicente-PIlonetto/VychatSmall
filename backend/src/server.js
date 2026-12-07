@@ -14,6 +14,9 @@ import { dueScheduled } from "./db/extras.js";
 import { sweepExpired } from "./db/disappearing.js";
 import { sweepOrphanPreviews } from "./db/linkPreviews.js";
 import { announceNewMessage } from "./notify.js";
+import { dueGames } from "./db/games.js";
+import { getMessage } from "./db/repository.js";
+import { sendPush } from "./push.js";
 
 migrate();
 
@@ -47,6 +50,13 @@ startReminders();
 // Mensagens agendadas: confere a cada 15 s.
 setInterval(() => {
   dueScheduled().forEach((message) => announceNewMessage(io, message, { preview: schedulePreview }));
+  // "Bora jogar?": na hora marcada, avisa quem confirmou ou disse talvez.
+  dueGames().forEach(({ messageId, conversationId, title, notify }) => {
+    sendPush(notify, { title: `🎮 ${title}`, body: "Tá na hora! Bora entrar na chamada?", icon: "/icons/icon-192.png", tag: `game-${messageId}`, conversationId });
+    notify.forEach((userId) => io.to(`user:${userId}`).emit("game:start", { messageId, conversationId, title }));
+    const updated = getMessage(messageId);
+    if (updated) io.to(conversationId).emit("message:updated", updated);
+  });
 }, 15000);
 
 // Mensagens temporárias: apaga as vencidas a cada 15 s (há prazos de 1 minuto).

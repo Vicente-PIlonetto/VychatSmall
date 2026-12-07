@@ -1,10 +1,10 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { BarChart3, CalendarClock, FileText, Image as ImageIcon, Mic, Paperclip, Pencil, Send, Smile, Square, Trash2, X, Users } from "lucide-react";
+import { BarChart3, CalendarClock, FileText, Gamepad2, Image as ImageIcon, Mic, Paperclip, Pencil, Send, Smile, Square, Trash2, X, Users } from "lucide-react";
 import EmojiPicker from "../ui/EmojiPicker.jsx";
 import { startRecorder } from "../lib/audio.js";
 import { fileSize, formatDuration, nameColor } from "../lib/format.js";
 import { Avatar, IconButton, MenuItem, PopMenu } from "../ui/index.jsx";
-import { PollDialog, ScheduleDialog, ScheduledBar } from "./Extras.jsx";
+import { GameDialog, PollDialog, ScheduleDialog, ScheduledBar } from "./Extras.jsx";
 import { EVERYONE, mentionCandidates } from "../lib/mentions.js";
 import { getPrefs } from "../lib/prefs.js";
 import { MediaIcon, plainText, VoicePlayer } from "./Message.jsx";
@@ -308,9 +308,11 @@ const Composer = forwardRef(function Composer({ members = [], isGroup = false, t
         <PopMenu x={attachMenu.x} y={attachMenu.y} onClose={() => setAttachMenu(null)}>
           <MenuItem icon={<ImageIcon size={17} />} onClick={() => { setAttachMenu(null); fileRef.current?.click(); }}>Fotos e arquivos</MenuItem>
           <MenuItem icon={<BarChart3 size={17} />} onClick={() => { setAttachMenu(null); setDialog("poll"); }}>Enquete</MenuItem>
+          <MenuItem icon={<Gamepad2 size={17} />} onClick={() => { setAttachMenu(null); setDialog("game"); }}>Bora jogar?</MenuItem>
           <MenuItem icon={<CalendarClock size={17} />} onClick={() => { setAttachMenu(null); setDialog("schedule"); }}>Agendar mensagem</MenuItem>
         </PopMenu>
       )}
+      {dialog === "game" && <GameDialog token={token} conversationId={conversationId} onClose={() => setDialog(null)} toast={toast} />}
       {dialog === "poll" && <PollDialog token={token} conversationId={conversationId} onClose={() => setDialog(null)} toast={toast} />}
       {dialog === "schedule" && (
         <ScheduleDialog

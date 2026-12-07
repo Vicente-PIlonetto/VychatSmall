@@ -20,7 +20,7 @@ import { Timer,
   Video
 } from "lucide-react";
 import { fileUrl } from "../lib/api.js";
-import { PollCard } from "./Extras.jsx";
+import { GameCard, PollCard } from "./Extras.jsx";
 import { fileSize, formatDuration, formatTime, nameColor } from "../lib/format.js";
 
 
@@ -199,13 +199,15 @@ function Message({ toast, onOpenTask, onJoinCall, callActive, message, animate, 
       <div className="swipe-hint" style={{ opacity: dx / 60 }} aria-hidden="true">↩</div>
       <div className="reaction-line">
         <div className="bubble-wrap">
-          <div className={`bubble ${message.poll ? "poll-bubble" : ""} ${message.mentions?.some((user) => user.id === meId) ? "mentions-me" : ""} ${isSticker ? "sticker-bubble" : ""} ${big ? "emoji-big" : ""} ${mediaOnly ? "media-only" : ""} ${hasMedia ? "has-media" : ""} ${deleted ? "deleted" : ""}`} style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
+          <div className={`bubble ${message.poll || message.game ? "poll-bubble" : ""} ${message.mentions?.some((user) => user.id === meId) ? "mentions-me" : ""} ${isSticker ? "sticker-bubble" : ""} ${big ? "emoji-big" : ""} ${mediaOnly ? "media-only" : ""} ${hasMedia ? "has-media" : ""} ${deleted ? "deleted" : ""}`} style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
             {group && !mine && !continued && (
               <span className="sender" style={{ "--name": nameColor(message.senderId) }}>{message.senderName}</span>
             )}
             {message.forwarded && !deleted && <span className="forwarded"><Forward size={13} /> Encaminhada</span>}
             {!deleted && message.replyTo && <Quote reply={message.replyTo} meId={meId} token={token} onJump={onJump} />}
-            {message.poll && !deleted ? (
+            {message.game && !deleted ? (
+              <GameCard message={message} meId={meId} token={token} usersById={usersById} toast={toast} onJoinCall={onJoinCall} callActive={callActive} />
+            ) : message.poll && !deleted ? (
               <PollCard message={message} meId={meId} token={token} usersById={usersById} toast={toast} />
             ) : isSticker ? (
               <img className="sticker-img" src={message.content} alt="Figurinha" draggable={false} />

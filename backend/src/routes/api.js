@@ -18,6 +18,7 @@ import { acceptInvite, changeOwnPassword, checkInvite, logoutOtherDevices } from
 import { setDisappearing } from "../db/disappearing.js";
 import { iceServersFor } from "../turn.js";
 import { announceNewMessage } from "../notify.js";
+import { answerGame, createGameInvite } from "../db/games.js";
 import { MAX_SOUND_BYTES, addSound, deleteSound, getSoundFile, listSounds } from "../db/sounds.js";
 import { setWorkTools } from "../db/workTools.js";
 import { attachPreview, clearPreview } from "../db/linkPreviews.js";
@@ -260,6 +261,24 @@ export function apiRouter(io) {
   router.post("/messages/:id/vote", authenticate, json, (req, res) => {
     const result = votePoll(req.params.id, req.user.id, req.body?.choices);
     if (!result) return res.status(404).json({ error: "Enquete não encontrada." });
+    io.to(result.message.conversationId).emit("message:updated", result.message);
+    res.json(result);
+  });
+
+  /* ── Bora jogar? ── */
+
+  router.post("/conversations/:id/games", authenticate, json, (req, res) => {
+    const result = createGameInvite(req.params.id, req.user.id, req.body || {});
+    if (!result) return res.status(404).json({ error: "Conversa não encontrada." });
+    if (result.error) return res.status(400).json(result);
+    const message = announceNewMessage(io, result.message, { clientId: req.body?.clientId || null });
+    res.status(201).json({ message });
+  });
+
+  router.post("/messages/:id/game-answer", authenticate, json, (req, res) => {
+    const result = answerGame(req.params.id, req.user.id, req.body?.answer);
+    if (!result) return res.status(404).json({ error: "Convite não encontrado." });
+    if (result.error) return res.status(409).json(result);
     io.to(result.message.conversationId).emit("message:updated", result.message);
     res.json(result);
   });

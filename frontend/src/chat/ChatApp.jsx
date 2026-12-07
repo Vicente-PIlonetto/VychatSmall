@@ -329,6 +329,8 @@ function Messenger({ session, setSession }) {
       refreshList();
     });
 
+    next.on("game:start", ({ title }) => toast(`🎮 ${title}: tá na hora!`));
+
     next.on("message:hidden", ({ messageId, conversationId }) => {
       patchMessages(conversationId, (messages) => messages.filter((item) => item.id !== messageId));
       refreshList();

@@ -1024,6 +1024,7 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
 :root[data-blur-messages="on"] .bubble .text,
 :root[data-blur-messages="on"] .bubble .quote,
 :root[data-blur-messages="on"] .bubble .poll,
+:root[data-blur-messages="on"] .bubble .game-card,
 :root[data-blur-messages="on"] .system-line span,
 :root[data-blur-previews="on"] .chat-row .row-bottom > span:first-child,
 :root[data-blur-names="on"] .chat-row .avatar,
@@ -1043,6 +1044,7 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
 :root[data-blur-reveal="hover"] .bubble:hover .text,
 :root[data-blur-reveal="hover"] .bubble:hover .quote,
 :root[data-blur-reveal="hover"] .bubble:hover .poll,
+:root[data-blur-reveal="hover"] .bubble:hover .game-card,
 :root[data-blur-reveal="hover"] .bubble:hover .link-card img,
 :root[data-blur-reveal="hover"] .bubble:hover .link-card .lc-text,
 :root[data-blur-reveal="hover"] .bubble:hover .sender,
@@ -1986,3 +1988,25 @@ button.voice-face:disabled { cursor: default; opacity: 1; }
 .share-audio { display: flex; gap: 8px; align-items: center; padding: 8px 6px; font-size: 13px; color: var(--ink-2); }
 .share-audio input { accent-color: var(--accent); }
 .share-go { margin-top: 6px; justify-content: center; }
+
+/* ───────────── Bora jogar? ───────────── */
+.game-card { display: grid; gap: 10px; min-width: min(300px, 70vw); padding: 2px 0 4px; }
+.game-top { display: flex; align-items: center; gap: 10px; }
+.game-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.16); flex: none; }
+.theirs .game-icon { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--accent-text); }
+.game-title { display: grid; min-width: 0; }
+.game-title strong { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.game-title small { opacity: 0.8; font-size: 12.5px; }
+.game-title small.live { opacity: 1; font-weight: 600; color: var(--ok); }
+.mine .game-title small.live { color: #c9ffe0; }
+.game-people { display: grid; gap: 4px; }
+.game-people small { font-size: 12.5px; opacity: 0.85; }
+.game-faces { display: flex; }
+.game-faces .avatar { margin-right: -6px; box-shadow: 0 0 0 2px var(--theirs); border-radius: 50%; }
+.game-answers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.game-answers button { padding: 7px 4px; border-radius: 10px; font-size: 13px; font-weight: 550; background: rgba(127, 127, 127, 0.18); }
+.game-answers button.on { background: var(--ok); color: #06210f; }
+.mine .game-answers button { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.mine .game-answers button.on { background: #fff; color: var(--accent); }
+.game-join { justify-content: center; }
+.mine .game-join { background: #fff; color: var(--accent); }

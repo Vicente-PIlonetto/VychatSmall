@@ -220,6 +220,23 @@ export function migrate() {
       PRIMARY KEY (message_id, user_id, idx),
       FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS game_invites (
+      message_id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      starts_at TEXT NOT NULL,
+      slots INTEGER,
+      notified INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_game_invites_due ON game_invites(notified, starts_at);
+    CREATE TABLE IF NOT EXISTS game_answers (
+      message_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      answer TEXT NOT NULL CHECK (answer IN ('yes', 'maybe', 'no')),
+      PRIMARY KEY (message_id, user_id),
+      FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS soundboard (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -362,6 +379,14 @@ function pollPublic(messageId, settings) {
   };
 }
 
+function gamePublic(messageId) {
+  const invite = db.prepare("SELECT title, starts_at, slots FROM game_invites WHERE message_id = ?").get(messageId);
+  if (!invite) return null;
+  const answers = db.prepare("SELECT user_id, answer FROM game_answers WHERE message_id = ?").all(messageId);
+  const pick = (kind) => answers.filter((row) => row.answer === kind).map((row) => row.user_id);
+  return { title: invite.title, startsAt: invite.starts_at, slots: invite.slots, yes: pick("yes"), maybe: pick("maybe"), no: pick("no") };
+}
+
 function previewPublic(messageId, raw) {
   try {
     const { image, ...data } = JSON.parse(raw);
@@ -396,6 +421,7 @@ export function messagePublic(row) {
     refId: row.ref_id || null,
     forwarded: Boolean(row.forwarded),
     poll: row.kind === "poll" && !deleted ? pollPublic(row.id, row.ref_id) : null,
+    game: row.kind === "game" && !deleted ? gamePublic(row.id) : null,
     mentions: deleted ? [] : db.prepare(`
       SELECT u.id, u.username, u.display_name FROM message_mentions mm JOIN users u ON u.id = mm.user_id WHERE mm.message_id = ?
     `).all(row.id).map((user) => ({ id: user.id, username: user.username, displayName: user.display_name })),
