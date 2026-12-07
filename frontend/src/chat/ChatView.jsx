@@ -27,7 +27,7 @@ import {
 import { api, fileUrl } from "../lib/api.js";
 import { dayLabel, DELETE_FOR_ALL_WINDOW_MS, EDIT_WINDOW_MS, formatTime, lastSeenLabel, sameDay } from "../lib/format.js";
 import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
-import { Check } from "lucide-react";
+import { Check, Timer } from "lucide-react";
 import { Logo } from "./Login.jsx";
 import Message, { receiptFor } from "./Message.jsx";
 import EmojiPicker from "../ui/EmojiPicker.jsx";
@@ -314,7 +314,7 @@ export default function ChatView(props) {
         <button className="chat-ident" onClick={props.onInfo}>
           <Avatar src={conversation.avatarUrl} name={conversation.title} size={42} />
           <span className="ident-text">
-            <strong className="ellipsis">{conversation.title || "Grupo"}</strong>
+            <strong className="ellipsis">{conversation.title || "Grupo"}{conversation.disappearingSeconds ? <Timer className="ident-timer" size={14} aria-label="Mensagens temporárias" /> : null}</strong>
             <small className="ellipsis">{subtitle}</small>
           </span>
         </button>
@@ -457,7 +457,7 @@ export default function ChatView(props) {
                 }}>Copiar</MenuItem>
               )}
               {canEdit(menu.message) && <MenuItem icon={<Pencil size={17} />} onClick={() => startEdit(menu.message)}>Editar</MenuItem>}
-              {!menu.message.deletedAt && (menu.message.kind === "text" || menu.message.kind === "sticker") && !menu.message.pending && (
+              {!menu.message.deletedAt && !menu.message.expiresAt && (menu.message.kind === "text" || menu.message.kind === "sticker") && !menu.message.pending && (
                 <MenuItem icon={<Forward size={17} />} onClick={() => { setForwarding(menu.message); setMenu(null); }}>Encaminhar</MenuItem>
               )}
               {!menu.message.deletedAt && (!isGroup || amAdmin) && !menu.message.pending && (() => {

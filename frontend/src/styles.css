@@ -1894,3 +1894,13 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
   .storage-row .goal-bar { display: none; }
   .admin-tabs { overflow-x: auto; padding: 14px 16px 0; }
 }
+
+/* ───────────── Mensagens temporárias ───────────── */
+.disappearing-choices { display: grid; grid-template-columns: repeat(5, 1fr); margin: 6px 18px 0; }
+.disappearing-choices button { padding: 7px 4px; font-size: 12.5px; white-space: nowrap; }
+.disappearing-choices button:disabled { cursor: not-allowed; }
+.disappearing-choices button:disabled:not(.on) { opacity: 0.45; background: transparent; }
+.disappearing-choices button.on:disabled { opacity: 1; }
+.small-hint { font-size: 12.5px; margin-top: 8px; }
+.ident-timer { margin-left: 6px; vertical-align: -2px; color: var(--ink-2); }
+.msg-timer { opacity: 0.7; margin-right: 2px; vertical-align: -1px; }

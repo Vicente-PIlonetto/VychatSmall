@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from "react";
-import {
+import { Timer,
   AlertCircle,
   Ban,
   Check,
@@ -202,6 +202,7 @@ function Message({ toast, onOpenTask, onJoinCall, callActive, message, animate, 
             )}
             <span className={`meta ${mediaOnly ? "on-media" : ""}`}>
               {message.editedAt && !deleted && <span className="edited">editada</span>}
+              {message.expiresAt && !deleted && <Timer className="msg-timer" size={11} aria-label="Mensagem temporária" />}
               <time>{formatTime(message.createdAt)}</time>
               {mine && !deleted && <ReceiptIcon status={status} />}
             </span>

@@ -67,6 +67,37 @@ function Highlight({ text, query }) {
   );
 }
 
+const DISAPPEARING_CHOICES = [
+  [null, "Desligadas"],
+  [3600, "1 hora"],
+  [86400, "24 horas"],
+  [604800, "7 dias"],
+  [7776000, "90 dias"]
+];
+
+function DisappearingBlock({ token, conversation, canChange, run }) {
+  const current = conversation.disappearingSeconds || null;
+  const choose = (seconds) => {
+    if (seconds === current) return;
+    run(() => api(`/api/conversations/${conversation.id}/disappearing`, { token, method: "PATCH", json: { seconds } }));
+  };
+  return (
+    <section className="info-block">
+      <span className="block-label">mensagens temporárias</span>
+      <div className="segmented disappearing-choices" role="radiogroup" aria-label="Mensagens temporárias">
+        {DISAPPEARING_CHOICES.map(([seconds, label]) => (
+          <button key={label} role="radio" aria-checked={seconds === current} className={seconds === current ? "on" : ""} disabled={!canChange} onClick={() => choose(seconds)}>{label}</button>
+        ))}
+      </div>
+      <p className="muted small-hint">
+        {canChange
+          ? "Novas mensagens somem para todos depois do prazo, com anexos e prévias."
+          : "Só admins do grupo podem mudar."}
+      </p>
+    </section>
+  );
+}
+
 function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf, onClose, onOpenDirect, onLeft, onJump, onOpenTasks, onOpenCommissions, toast }) {
   const { conversation, messages } = entry;
   const isGroup = conversation.type === "group";
@@ -206,6 +237,8 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf
             <button className={summary?.tasks?.late ? "late" : ""} onClick={onOpenTasks}><strong>{summary?.tasks?.late || 0}</strong><span>atrasadas</span></button>
           </div>
         </section>
+
+        <DisappearingBlock token={token} conversation={conversation} canChange={!isGroup || amAdmin} run={run} />
 
         {isGroup && (
           <section className="info-block">

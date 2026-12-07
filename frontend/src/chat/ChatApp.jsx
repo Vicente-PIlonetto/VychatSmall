@@ -284,6 +284,12 @@ function Messenger({ session, setSession }) {
       )));
     });
 
+    next.on("message:expired", ({ conversationId, ids }) => {
+      const gone = new Set(ids);
+      patchMessages(conversationId, (messages) => messages.filter((item) => !gone.has(item.id)));
+      refreshList();
+    });
+
     next.on("message:hidden", ({ messageId, conversationId }) => {
       patchMessages(conversationId, (messages) => messages.filter((item) => item.id !== messageId));
       refreshList();
