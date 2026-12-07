@@ -178,11 +178,11 @@ function Appearance({ token, toast }) {
       <div className="setting-row">
         <span>
           <strong>Efeito vidro</strong>
-          <small>{{ light: "Leve: vidro sobre a luz da conversa, rápido em qualquer aparelho.", max: "Máximo: desfoque real atrás de tudo e luz em movimento. Mais bonito, mais pesado.", off: "Desligado: superfícies sólidas." }[prefs.fx] || ""}</small>
+          <small>{{ light: "Leve: vidro sobre a luz da conversa, rápido em qualquer aparelho.", medium: "Médio: a luz se move devagar e as bolhas ganham brilho. Leve para a maioria dos PCs.", max: "Máximo: desfoque real atrás de tudo e luz em movimento. Mais bonito, mais pesado.", off: "Desligado: superfícies sólidas." }[prefs.fx] || ""}</small>
         </span>
       </div>
       <div className="segmented fx-choices" role="radiogroup" aria-label="Efeito vidro">
-        {[["off", "Desligado"], ["light", "Leve"], ["max", "Máximo"]].map(([id, label]) => (
+        {[["off", "Desligado"], ["light", "Leve"], ["medium", "Médio"], ["max", "Máximo"]].map(([id, label]) => (
           <button key={id} role="radio" aria-checked={prefs.fx === id} className={prefs.fx === id ? "on" : ""} onClick={() => setPrefs({ fx: id })}>{label}</button>
         ))}
       </div>

@@ -216,7 +216,7 @@
 .page-head.sub h2 { font-weight: 650; letter-spacing: -0.035em; }
 .settings-link strong { font-weight: 560; }
 
-.fx-choices { display: grid; grid-template-columns: repeat(3, 1fr); max-width: 420px; margin-top: -4px; }
+.fx-choices { display: grid; grid-template-columns: repeat(4, 1fr); max-width: 420px; margin-top: -4px; }
 
 /* ─────────────────────────────────────────────
    Efeito máximo: desfoque real atrás de tudo e a luz
@@ -228,7 +228,17 @@
   66% { transform: translate3d(-2%, 3%, 0) scale(1.03); }
   100% { transform: translate3d(0, 0, 0) scale(1); }
 }
-:root[data-fx="max"] .ambient { filter: blur(40px) saturate(1.25); animation: ambient-drift 40s ease-in-out infinite; contain: none; }
+/* Médio e máximo: a luz se move devagar (só transform, roda na placa de vídeo). */
+:root[data-fx="medium"] .ambient,
+:root[data-fx="max"] .ambient { animation: ambient-drift 40s ease-in-out infinite; }
+:root[data-fx="medium"] .mine .bubble:not(.sticker-bubble):not(.emoji-big),
+:root[data-fx="max"] .mine .bubble:not(.sticker-bubble):not(.emoji-big) { box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+:root[data-fx="medium"] .chat-row.active,
+:root[data-fx="max"] .chat-row.active { box-shadow: inset 0 1px 0 var(--edge-hi), 0 0 0 1px var(--edge), 0 8px 26px color-mix(in srgb, var(--amb-1) 30%, transparent); }
+:root[data-fx="medium"] .theirs .bubble:not(.sticker-bubble):not(.emoji-big) { background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.07), transparent 60%); }
+
+/* Só no máximo: desfoque de verdade (pesado). */
+:root[data-fx="max"] .ambient { filter: blur(40px) saturate(1.25); contain: none; }
 :root[data-fx="max"] { --glass: rgba(255, 255, 255, 0.04); }
 :root[data-fx="max"][data-theme="light"] { --glass: rgba(255, 255, 255, 0.42); }
 :root[data-fx="max"] .sidebar,
@@ -250,8 +260,6 @@
   backdrop-filter: blur(16px) saturate(170%);
 }
 :root[data-fx="max"] .theirs .bubble:not(.sticker-bubble):not(.emoji-big) { -webkit-backdrop-filter: blur(12px) saturate(160%); backdrop-filter: blur(12px) saturate(160%); }
-:root[data-fx="max"] .mine .bubble:not(.sticker-bubble):not(.emoji-big) { box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
-:root[data-fx="max"] .chat-row.active { box-shadow: inset 0 1px 0 var(--edge-hi), 0 0 0 1px var(--edge), 0 8px 26px color-mix(in srgb, var(--amb-1) 30%, transparent); }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-fx="max"] .ambient { animation: none; }
+  :root[data-fx="medium"] .ambient, :root[data-fx="max"] .ambient { animation: none; }
 }
