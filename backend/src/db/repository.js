@@ -72,6 +72,14 @@ export function updateUser(id, payload) {
     payload.about === undefined ? current.about : String(payload.about).slice(0, 140),
     id
   );
+  if (payload.color !== undefined) {
+    const color = payload.color === null || payload.color === "" ? null : String(payload.color).toLowerCase();
+    if (color !== null && !/^#[0-9a-f]{6}$/.test(color)) throw new Error("Cor inválida.");
+    db.prepare("UPDATE users SET color = ? WHERE id = ?").run(color, id);
+  }
+  if (payload.coverUrl !== undefined) {
+    db.prepare("UPDATE users SET cover_url = ? WHERE id = ?").run(payload.coverUrl || null, id);
+  }
   if (payload.password) {
     db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(bcrypt.hashSync(payload.password, 12), id);
   }

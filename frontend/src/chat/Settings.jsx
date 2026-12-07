@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bell, Check, Mic, EyeOff, ImagePlus, LogOut, Share, Smartphone, SquarePlus, MessageSquareText, Palette, Pencil, UserRound } from "lucide-react";
 import { api } from "../lib/api.js";
+import { nameColor } from "../lib/format.js";
 import { ACCENTS, BLUR_OPTIONS, THEMES, WALLPAPERS, usePrefs } from "../lib/prefs.js";
 import { disablePush, enablePush, isIos, pushStatus, testNotification } from "../lib/push.js";
 import { IconButton, Spinner } from "../ui/index.jsx";
@@ -62,6 +63,8 @@ export default function Settings({ onClose, ...props }) {
     </div>
   );
 }
+
+const PROFILE_COLORS = ["#ff5c8a", "#ff7a45", "#ffb020", "#34c759", "#14c2b5", "#2e9bff", "#4f6bff", "#8b5cff", "#d65cff", "#9aa3b5"];
 
 function Profile({ token, me, onProfileSaved, toast }) {
   const [editing, setEditing] = useState(null);
@@ -126,10 +129,66 @@ function Profile({ token, me, onProfileSaved, toast }) {
     </div>
   );
 
+  async function saveColor(color) {
+    try {
+      const data = await api("/api/me", { token, method: "PATCH", json: { color } });
+      onProfileSaved(data.user);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function changeCover(file) {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append("cover", file);
+      const data = await api("/api/me/cover", { token, method: "PATCH", body });
+      onProfileSaved(data.user);
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function removeCover() {
+    try {
+      const data = await api("/api/me/cover", { token, method: "DELETE" });
+      onProfileSaved(data.user);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  const myColor = me.color || nameColor(me.id);
   return (
     <section className="settings-section">
-      <div className={`profile-photo ${uploading ? "is-uploading" : ""}`}>
-        <PhotoPicker url={me.avatarUrl} name={me.displayName} onPick={changePhoto} />
+      <div className="profile-cover" style={{ "--tile": myColor, backgroundImage: me.coverUrl ? `url("${me.coverUrl}")` : undefined }}>
+        <span className="profile-cover-actions">
+          <label className="btn ghost small">
+            <ImagePlus size={15} /> {me.coverUrl ? "Trocar capa" : "Pôr capa"}
+            <input type="file" accept="image/*" hidden onChange={(event) => { changeCover(event.target.files?.[0]); event.target.value = ""; }} />
+          </label>
+          {me.coverUrl && <button className="btn ghost small" onClick={removeCover}>Tirar</button>}
+        </span>
+      </div>
+      <div className={`profile-photo on-cover ${uploading ? "is-uploading" : ""}`}>
+        <PhotoPicker url={me.avatarUrl} name={me.displayName} tint={me.id} onPick={changePhoto} />
+      </div>
+      <div className="setting-row column">
+        <span className="setting-label">sua cor</span>
+        <small className="muted">Pinta seu nome nos grupos, sua bolinha e a luz da conversa de quem fala com você.</small>
+        <div className="color-swatches" role="radiogroup" aria-label="Sua cor">
+          {PROFILE_COLORS.map((color) => (
+            <button key={color} role="radio" aria-checked={me.color === color} aria-label={color} className={me.color === color ? "on" : ""} style={{ "--c": color }} onClick={() => saveColor(color)} />
+          ))}
+          <label className={`swatch-custom ${me.color && !PROFILE_COLORS.includes(me.color) ? "on" : ""}`} style={{ "--c": myColor }} title="Outra cor">
+            <input type="color" value={myColor} onChange={(event) => saveColor(event.target.value)} />
+          </label>
+          {me.color && <button className="btn ghost small" onClick={() => saveColor(null)}>Automática</button>}
+        </div>
       </div>
       {field("displayName", "nome", 40, "")}
       {field("about", "recado", 140, "Sem recado")}
@@ -378,6 +437,7 @@ function Notifications({ token, toast, onPushChange }) {
 function SoundToggle() {
   const [prefs, setPrefs] = usePrefs();
   return (
+    <>
     <div className="setting-row">
       <span>
         <strong>Sons</strong>
@@ -391,6 +451,28 @@ function SoundToggle() {
         <Toggle on={prefs.sounds} label="Sons" onChange={() => setPrefs({ sounds: !prefs.sounds })} />
       </span>
     </div>
+    {prefs.sounds && (
+      <div className="sound-samples">
+        {[["message", "Mensagem"], ["mention", "Te marcaram"], ["active", "Conversa aberta"], ["sent", "Enviar"]].map(([kind, label]) => (
+          <button key={kind} className="chip-btn" onClick={() => playSound(kind)}>{label}</button>
+        ))}
+      </div>
+    )}
+    <div className="setting-row">
+      <span>
+        <strong>Som ao enviar</strong>
+        <small>Um "blip" curto quando sua mensagem sai.</small>
+      </span>
+      <Toggle on={prefs.sendSound} label="Som ao enviar" onChange={() => setPrefs({ sendSound: !prefs.sendSound })} />
+    </div>
+    <div className="setting-row">
+      <span>
+        <strong>Vibrar</strong>
+        <small>No celular: ao enviar, reagir e quando chega mensagem de outra conversa.</small>
+      </span>
+      <Toggle on={prefs.vibrate} label="Vibrar" onChange={() => setPrefs({ vibrate: !prefs.vibrate })} />
+    </div>
+    </>
   );
 }
 
@@ -446,6 +528,17 @@ function Chats() {
           <small>Desligado, Enter quebra a linha e o envio é pelo botão. Shift+Enter sempre quebra a linha.</small>
         </span>
         <Toggle on={prefs.enterToSend} onChange={() => setPrefs({ enterToSend: !prefs.enterToSend })} label="Enter envia a mensagem" />
+      </div>
+      <div className="setting-row">
+        <span>
+          <strong>Reação de dois cliques</strong>
+          <small>Dois cliques (ou dois toques) numa mensagem reagem com este emoji.</small>
+        </span>
+        <span className="quick-reaction-pick" role="radiogroup" aria-label="Reação de dois cliques">
+          {["❤️", "😂", "🔥", "👍", "😮", "💀"].map((emoji) => (
+            <button key={emoji} role="radio" aria-checked={prefs.quickReaction === emoji} className={prefs.quickReaction === emoji ? "on" : ""} onClick={() => setPrefs({ quickReaction: emoji })}>{emoji}</button>
+          ))}
+        </span>
       </div>
       <div className="setting-row column">
         <span className="setting-label">atalhos</span>

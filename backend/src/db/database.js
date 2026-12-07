@@ -140,7 +140,9 @@ export function migrate() {
     ["conversations", "disappearing_seconds INTEGER"],
     ["messages", "expires_at TEXT"],
     ["messages", "reply_expired INTEGER NOT NULL DEFAULT 0"],
-    ["messages", "link_preview TEXT"]
+    ["messages", "link_preview TEXT"],
+    ["users", "color TEXT"],
+    ["users", "cover_url TEXT"]
   ].forEach(([table, column]) => addColumn(table, column));
   // Ferramentas de trabalho: ao criar a coluna, liga onde já há pendências ou comissões.
   const hadWorkTools = db.prepare("SELECT 1 FROM pragma_table_info('conversations') WHERE name = 'work_tools'").get();
@@ -346,6 +348,8 @@ export function userPublic(row) {
       username: row.username,
       displayName: row.display_name,
       avatarUrl: row.avatar_url,
+      color: row.color || null,
+      coverUrl: row.cover_url || null,
       about: row.about || "",
       lastSeenAt: row.last_seen_at || null,
       ...effectiveStatus(row),

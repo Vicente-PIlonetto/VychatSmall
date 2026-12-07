@@ -13,7 +13,7 @@ import { MediaIcon, plainText, VoicePlayer } from "./Message.jsx";
 const drafts = new Map();
 const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
 
-const Composer = forwardRef(function Composer({ members = [], isGroup = false, token, conversationId, meId, socket, replyTo, editing, onCancelContext, onSend, onEdit, onEditLast, toast }, ref) {
+const Composer = forwardRef(function Composer({ startDialog = null, onDialogStarted, members = [], isGroup = false, token, conversationId, meId, socket, replyTo, editing, onCancelContext, onSend, onEdit, onEditLast, toast }, ref) {
   const [text, setText] = useState(() => drafts.get(conversationId) || "");
   const [files, setFiles] = useState([]);
   const [recording, setRecording] = useState(null);
@@ -23,7 +23,10 @@ const Composer = forwardRef(function Composer({ members = [], isGroup = false, t
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [mention, setMention] = useState(null);
   const [attachMenu, setAttachMenu] = useState(null);
-  const [dialog, setDialog] = useState(null);
+  const [dialog, setDialog] = useState(startDialog);
+  useEffect(() => {
+    if (startDialog) onDialogStarted?.();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [scheduledVersion, setScheduledVersion] = useState(0);
   const inputRef = useRef(null);
   const fileRef = useRef(null);

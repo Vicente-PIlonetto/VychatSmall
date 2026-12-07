@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { api, uploadWithProgress, useStoredSession } from "../lib/api.js";
-import { attachmentLabel, nameColor } from "../lib/format.js";
+import { attachmentLabel, nameColor, setCustomColors } from "../lib/format.js";
 import { Toasts, useToasts } from "../ui/index.jsx";
 import Login from "./Login.jsx";
 import Sidebar from "./Sidebar.jsx";
@@ -11,8 +11,8 @@ import { CallStage, RingCard, VoiceDock, useVoice } from "./Voice.jsx";
 import Settings from "./Settings.jsx";
 import TasksPanel from "./TasksPanel.jsx";
 import CommissionsPanel from "./CommissionsPanel.jsx";
-import { usePrefs } from "../lib/prefs.js";
-import { playSound } from "../lib/sound.js";
+import { getPrefs, usePrefs } from "../lib/prefs.js";
+import { buzz, playSound } from "../lib/sound.js";
 import { setFaviconBadge } from "../lib/favicon.js";
 import { checkVersion } from "../lib/version.js";
 import { applyExpired, expiredIds } from "../lib/expired.js";
@@ -44,6 +44,7 @@ function Messenger({ session, setSession }) {
   const [channels, setChannels] = useState([]);
   const [prefs, setPrefs] = usePrefs();
   const [tasksOpen, setTasksOpen] = useState(false);
+  const [startDialog, setStartDialog] = useState(null);
   const [taskDraft, setTaskDraft] = useState(null);
   const [tasksVersion, setTasksVersion] = useState(0);
   const [commissionsOpen, setCommissionsOpen] = useState(false);
@@ -58,6 +59,9 @@ function Messenger({ session, setSession }) {
   cacheRef.current = cache;
   activeIdRef.current = activeId;
 
+  // Cores de perfil: registradas antes de desenhar, para tudo usar a mesma cor.
+  useMemo(() => setCustomColors(users), [users]);
+
   // A luz de fundo assume a cor da conversa aberta (a mesma do avatar).
   const activeTint = (() => {
     const open = conversations.find((item) => item.id === activeId);
@@ -67,12 +71,13 @@ function Messenger({ session, setSession }) {
     const root = document.documentElement.style;
     if (activeTint) {
       root.setProperty("--amb-1", nameColor(activeTint));
-      root.setProperty("--amb-2", nameColor(`${activeTint}~`));
+      const chosen = users.find((user) => user.id === activeTint)?.color;
+      root.setProperty("--amb-2", chosen ? `color-mix(in oklab, ${chosen} 55%, #6b4dff)` : nameColor(`${activeTint}~`));
     } else {
       root.removeProperty("--amb-1");
       root.removeProperty("--amb-2");
     }
-  }, [activeTint]);
+  }, [activeTint, users]);
 
   const callTargets = useMemo(() => [...conversations, ...channels.map((channel) => ({ ...channel, type: "channel" }))], [conversations, channels]);
   const voice = useVoice({ socket, me, toast, conversations: callTargets });
@@ -301,7 +306,12 @@ function Messenger({ session, setSession }) {
         clearTyping(message.conversationId, message.senderId);
         const visible = document.visibilityState === "visible" && document.hasFocus();
         const dnd = (usersByIdRef.current.get(me.id) || me).status === "dnd";
-        if (message.kind !== "system" && !dnd) playSound(message.kind === "task" ? "task" : isActive && visible ? "active" : "message");
+        const mentioned = message.mentions?.some((user) => user.id === me.id);
+        if (message.kind !== "system" && !dnd) {
+          playSound(message.kind === "task" ? "task" : mentioned ? "mention" : isActive && visible ? "active" : "message");
+          // Vibra no celular quando a mensagem não é da conversa que está na tela.
+          if (!(isActive && visible)) buzz(mentioned ? [18, 60, 18, 60, 30] : [14, 50, 22]);
+        }
         if (isActive && visible) next.emit("conversation:read", { conversationId: message.conversationId });
         else {
           next.emit("conversation:delivered", { conversationId: message.conversationId });
@@ -562,6 +572,8 @@ function Messenger({ session, setSession }) {
   }
 
   async function sendMessage(conversationId, { text = "", files = [], replyTo = null, sticker = null }) {
+    if (getPrefs().sendSound) playSound("sent");
+    buzz(8);
     const clientId = `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const optimistic = {
       id: clientId,
@@ -640,6 +652,8 @@ function Messenger({ session, setSession }) {
   const activeSummary = conversations.find((conversation) => conversation.id === activeId);
   const usersById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users]);
   usersByIdRef.current = usersById;
+  // Convites "Bora jogar?" já carregados, para a faixa "Agora" saber quem está jogando.
+  const games = useMemo(() => Object.values(cache).flatMap((entry) => (entry?.messages || []).filter((message) => message.game && !message.deletedAt).map((message) => message.game)), [cache]);
   // Presença: em chamada > status escolhido > online.
   const presenceOf = useCallback((userId) => {
     if (!online.has(userId)) return null;
@@ -684,6 +698,7 @@ function Messenger({ session, setSession }) {
         }}
         tasksVersion={tasksVersion}
         voiceRooms={voice.rooms}
+        games={games}
         presenceOf={presenceOf}
         meStatus={usersById.get(me.id) || me}
         voice={voice}
@@ -710,6 +725,8 @@ function Messenger({ session, setSession }) {
           online={online}
           typing={typing[activeId] || {}}
           highlight={highlight}
+          startDialog={startDialog?.id === activeId ? startDialog.dialog : null}
+          onDialogStarted={() => setStartDialog(null)}
           onHighlightDone={() => setHighlight(null)}
           onBack={() => closeLayer(() => setActiveId(null))}
           onInfo={() => openAside("info")}
@@ -737,7 +754,15 @@ function Messenger({ session, setSession }) {
           toast={toast}
         />
       ) : (
-        <EmptyChat loading={Boolean(activeId)} />
+        <EmptyChat
+          loading={Boolean(activeId)}
+          me={usersById.get(me.id) || me}
+          conversations={conversations}
+          online={online}
+          onOpen={(id) => openConversation(id)}
+          onGame={(id) => { setStartDialog({ id, dialog: "game" }); openConversation(id); }}
+          onCall={(id) => { openConversation(id); voice.join(id); }}
+        />
       )}
       {active && tasksOpen && (
         <aside className="aside" key="tasks">

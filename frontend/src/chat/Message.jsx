@@ -18,6 +18,8 @@ import { Timer,
   Video
 } from "lucide-react";
 import { fileUrl } from "../lib/api.js";
+import { getPrefs } from "../lib/prefs.js";
+import { buzz } from "../lib/sound.js";
 import { GameCard, PollCard } from "./Extras.jsx";
 import { fileSize, formatDuration, formatTime, nameColor } from "../lib/format.js";
 
@@ -103,7 +105,7 @@ function ReceiptIcon({ status }) {
   return null;
 }
 
-function Message({ toast, onOpenTask, onJoinCall, callActive, message, animate, mine, meId, group, continued, status, token, highlighted, onMenu, onReact, onReply, onJump, onOpenMedia, onRetry, onDiscard, usersById }) {
+function Message({ toast, onOpenTask, onJoinCall, callActive, message, animate, mine, meId, group, continued, runNext, status, token, highlighted, onMenu, onReact, onReply, onJump, onOpenMedia, onRetry, onDiscard, usersById }) {
   const [pressTimer, setPressTimer] = useState(null);
   const swipe = useRef({ x: 0, y: 0, dx: 0, active: false });
   const [dx, setDx] = useState(0);
@@ -186,17 +188,36 @@ function Message({ toast, onOpenTask, onJoinCall, callActive, message, animate, 
     }
   };
 
+  // Dois cliques: reage com o emoji rápido e ele "estoura" em cima da bolha (nunca tira a reação).
+  const [burst, setBurst] = useState(null);
+  function quickReact(event) {
+    if (deleted || message.pending || event.target.closest("button, a, input, textarea, video, audio, .poll, .game-card, .media-grid, .file-card")) return;
+    window.getSelection?.()?.removeAllRanges();
+    const emoji = getPrefs().quickReaction || "❤️";
+    const already = (message.reactions || []).some((item) => item.emoji === emoji && item.userId === meId);
+    if (!already) onReact(message, emoji);
+    setBurst({ emoji, key: Date.now() });
+    buzz(12);
+  }
+
   return (
     <div
-      className={`msg-row ${animate ? "enter" : ""} ${mine ? "mine" : "theirs"} ${continued ? "cont" : ""} ${highlighted ? "flash" : ""} ${message.pending ? "is-pending" : ""}`}
+      className={`msg-row ${animate ? "enter" : ""} ${mine ? "mine" : "theirs"} ${continued ? "cont" : ""} ${runNext ? "run-next" : ""} ${group && !mine ? "in-group" : ""} ${highlighted ? "flash" : ""} ${message.pending ? "is-pending" : ""}`}
       data-message-id={message.id}
+      style={group && !mine ? { "--name": nameColor(message.senderId) } : undefined}
       onContextMenu={openMenu}
       {...touchHandlers}
     >
       <div className="swipe-hint" style={{ opacity: dx / 60 }} aria-hidden="true">↩</div>
       <div className="reaction-line">
         <div className="bubble-wrap">
-          <div className={`bubble ${message.poll || message.game ? "poll-bubble" : ""} ${message.mentions?.some((user) => user.id === meId) ? "mentions-me" : ""} ${isSticker ? "sticker-bubble" : ""} ${big ? "emoji-big" : ""} ${mediaOnly ? "media-only" : ""} ${hasMedia ? "has-media" : ""} ${deleted ? "deleted" : ""}`} style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
+          {burst && (
+            <span key={burst.key} className="react-burst" aria-hidden="true" onAnimationEnd={() => setBurst(null)}>
+              <b>{burst.emoji}</b>
+              {[0, 1, 2, 3, 4, 5].map((index) => <i key={index} style={{ "--a": `${index * 60}deg` }}>{burst.emoji}</i>)}
+            </span>
+          )}
+          <div onDoubleClick={quickReact} className={`bubble ${message.poll || message.game ? "poll-bubble" : ""} ${message.mentions?.some((user) => user.id === meId) ? "mentions-me" : ""} ${isSticker ? "sticker-bubble" : ""} ${big ? "emoji-big" : ""} ${mediaOnly ? "media-only" : ""} ${hasMedia ? "has-media" : ""} ${deleted ? "deleted" : ""}`} style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
             {group && !mine && !continued && (
               <span className="sender" style={{ "--name": nameColor(message.senderId) }}>{message.senderName}</span>
             )}

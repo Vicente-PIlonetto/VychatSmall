@@ -159,11 +159,16 @@ export function apiRouter(io) {
   });
 
   router.patch("/me", authenticate, json, (req, res) => {
-    const { displayName, about } = req.body || {};
+    const { displayName, about, color } = req.body || {};
     if (displayName !== undefined && !String(displayName).trim()) {
       return res.status(400).json({ error: "O nome não pode ficar vazio." });
     }
-    const user = updateUser(req.user.id, { displayName, about });
+    let user;
+    try {
+      user = updateUser(req.user.id, { displayName, about, color });
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
+    }
     notifyProfile(user);
     res.json({ user });
   });
@@ -171,6 +176,19 @@ export function apiRouter(io) {
   router.patch("/me/avatar", authenticate, avatarUpload.single("avatar"), (req, res) => {
     if (!req.file) return res.status(400).json({ error: "Escolha uma imagem." });
     const user = updateUser(req.user.id, { avatarUrl: `/avatars/${req.file.filename}` });
+    notifyProfile(user);
+    res.json({ user });
+  });
+
+  router.patch("/me/cover", authenticate, avatarUpload.single("cover"), (req, res) => {
+    if (!req.file) return res.status(400).json({ error: "Escolha uma imagem." });
+    const user = updateUser(req.user.id, { coverUrl: `/avatars/${req.file.filename}` });
+    notifyProfile(user);
+    res.json({ user });
+  });
+
+  router.delete("/me/cover", authenticate, (req, res) => {
+    const user = updateUser(req.user.id, { coverUrl: null });
     notifyProfile(user);
     res.json({ user });
   });

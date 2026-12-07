@@ -82,7 +82,15 @@ export function initials(name = "?") {
 // Sem vermelho nem laranja: no app, vermelho significa erro/alerta.
 export const NAME_COLORS = ["#c2457e", "#2f8a52", "#7a4cd6", "#1f78b4", "#0f8a8a", "#8a6d00", "#4a5bd4", "#9c3fb0"];
 
+// Cores escolhidas no perfil (id -> #hex); valem para avatar, nome, barrinha e luz.
+let customColors = new Map();
+export function setCustomColors(users = []) {
+  customColors = new Map(users.filter((user) => user.color).map((user) => [user.id, user.color]));
+}
+
 export function nameColor(id = "") {
+  const custom = customColors.get(id);
+  if (custom) return custom;
   let hash = 0;
   for (let index = 0; index < id.length; index += 1) hash = (hash * 31 + id.charCodeAt(index)) | 0;
   return NAME_COLORS[Math.abs(hash) % NAME_COLORS.length];

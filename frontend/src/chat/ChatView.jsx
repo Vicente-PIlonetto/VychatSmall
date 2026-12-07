@@ -25,10 +25,9 @@ import {
   X
 } from "lucide-react";
 import { api, fileUrl } from "../lib/api.js";
-import { dayLabel, DELETE_FOR_ALL_WINDOW_MS, EDIT_WINDOW_MS, formatTime, lastSeenLabel, sameDay } from "../lib/format.js";
+import { dayLabel, DELETE_FOR_ALL_WINDOW_MS, EDIT_WINDOW_MS, formatTime, lastSeenLabel, nameColor, sameDay } from "../lib/format.js";
 import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
-import { Check, Timer } from "lucide-react";
-import { Logo } from "./Login.jsx";
+import { Check, Gamepad2, Timer } from "lucide-react";
 import Message, { receiptFor } from "./Message.jsx";
 import { seenLine } from "../lib/receipts.js";
 import EmojiPicker from "../ui/EmojiPicker.jsx";
@@ -40,17 +39,73 @@ import { CallButton } from "./Voice.jsx";
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
-export function EmptyChat({ loading }) {
+function greeting(name, date = new Date()) {
+  const hour = date.getHours();
+  const part = hour < 5 ? "boa madrugada" : hour < 12 ? "bom dia" : hour < 18 ? "boa tarde" : "boa noite";
+  return `${part}, ${(name || "").split(" ")[0].toLowerCase()}`;
+}
+
+const HOME_MODES = {
+  game: { title: "bora jogar? em qual conversa", hint: "O convite com horário e vagas vai para a conversa escolhida." },
+  call: { title: "chamar quem?", hint: "A chamada começa na conversa escolhida e todo mundo dela é avisado." }
+};
+
+/* Tela inicial: saudação, atalhos e as conversas recentes, no lugar do logo parado. */
+export function EmptyChat({ loading, me, conversations = [], online, onOpen, onGame, onCall }) {
+  const [mode, setMode] = useState(null);
+  if (loading || !me) return <section className="chat empty-chat"><Spinner size={28} /></section>;
+  const recent = [...conversations]
+    .filter((conversation) => conversation.lastMessage || conversation.type === "group")
+    .sort((a, b) => (b.lastMessage?.createdAt || b.createdAt || "").localeCompare(a.lastMessage?.createdAt || a.createdAt || ""))
+    .slice(0, 6);
+  const unread = conversations.reduce((sum, conversation) => sum + (conversation.unread || 0), 0);
+  function pick(conversation) {
+    if (mode === "game") onGame(conversation.id);
+    else if (mode === "call") onCall(conversation.id);
+    else onOpen(conversation.id);
+    setMode(null);
+  }
   return (
-    <section className="chat empty-chat">
-      {loading ? <Spinner size={28} /> : (
-        <div className="empty-inner">
-          <Logo size={64} />
-          <h2>vychat</h2>
-          <p>Escolha uma conversa na lista ou comece uma nova.</p>
-          <p className="kbd-hint"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> nova conversa · <kbd>Esc</kbd> fecha a conversa</p>
+    <section className="chat empty-chat home">
+      <div className="home-inner">
+        <header className="home-head">
+          <h2>{greeting(me.displayName)}</h2>
+          <p>{unread ? `${unread} ${unread === 1 ? "mensagem nova" : "mensagens novas"} esperando.` : "Tudo em dia por aqui."}</p>
+        </header>
+        <div className="home-actions">
+          <button className={`home-action is-game ${mode === "game" ? "on" : ""}`} onClick={() => setMode(mode === "game" ? null : "game")}>
+            <span className="home-action-icon"><Gamepad2 size={22} /></span>
+            <span><strong>Bora jogar?</strong><small>marca horário e chama a galera</small></span>
+          </button>
+          <button className={`home-action is-call ${mode === "call" ? "on" : ""}`} onClick={() => setMode(mode === "call" ? null : "call")}>
+            <span className="home-action-icon"><Phone size={22} /></span>
+            <span><strong>Chamada rápida</strong><small>entra numa chamada agora</small></span>
+          </button>
         </div>
-      )}
+        <div className="home-recent">
+          <div className="home-recent-head">
+            <h3>{mode ? HOME_MODES[mode].title : "recentes"}</h3>
+            {mode && <button className="btn ghost small" onClick={() => setMode(null)}>Cancelar</button>}
+          </div>
+          {mode && <p className="home-hint">{HOME_MODES[mode].hint}</p>}
+          <div className={`home-grid ${mode ? "picking" : ""}`}>
+            {recent.map((conversation) => {
+              const id = conversation.peer?.id || conversation.id;
+              return (
+                <button key={conversation.id} className="home-tile" style={{ "--tile": nameColor(id) }} onClick={() => pick(conversation)}>
+                  <Avatar src={conversation.avatarUrl} name={conversation.title} size={40} tint={id} online={conversation.peer && online?.has(conversation.peer.id)} />
+                  <span className="home-tile-text">
+                    <strong className="ellipsis">{conversation.title}</strong>
+                    <small className="ellipsis">{conversation.lastMessage ? (conversation.lastMessage.content || "Mídia") : "grupo"}</small>
+                  </span>
+                  {conversation.unread > 0 && <em className="home-unread">{conversation.unread}</em>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <p className="kbd-hint"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> nova conversa · <kbd>Esc</kbd> fecha a conversa</p>
+      </div>
     </section>
   );
 }
@@ -283,6 +338,8 @@ export default function ChatView(props) {
         && sameDay(previous.createdAt, message.createdAt)
         && Date.parse(message.createdAt) - Date.parse(previous.createdAt) < GROUP_WINDOW_MS
         && unreadMarker.current?.id !== message.id;
+      // A linha anterior deixa de ser a última do bloco quando esta continua.
+      if (continued) out[out.length - 1].runNext = true;
       out.push({ type: "message", key: message.id, message, continued });
     });
     return out;
@@ -382,6 +439,7 @@ export default function ChatView(props) {
                 meId={me.id}
                 group={isGroup}
                 continued={row.continued}
+                runNext={Boolean(row.runNext)}
                 status={mine ? receiptFor(message, conversation, me.id) : null}
                 token={token}
                 highlighted={flashId === message.id}
@@ -433,6 +491,8 @@ export default function ChatView(props) {
       )}
 
       <Composer
+        startDialog={props.startDialog}
+        onDialogStarted={props.onDialogStarted}
         ref={composerRef}
         token={token}
         conversationId={conversation.id}

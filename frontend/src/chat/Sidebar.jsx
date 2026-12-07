@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api.js";
 import { listDate } from "../lib/format.js";
+import { nowStrip } from "../lib/nowStrip.js";
 import { Avatar, Drawer, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
 import { BUCKET_LABELS, TaskItem, bucketTasks } from "./TasksPanel.jsx";
 import { promptInstall, useInstall } from "../lib/install.js";
@@ -207,6 +208,7 @@ export default function Sidebar(props) {
         <MyTasks token={props.token} me={me} version={props.tasksVersion} onOpen={props.onOpenTasks} toast={props.toast} />
       ) : (
       <div className="chat-list" key={`${filter}-${searching}`}>
+        {filter === "all" && !searching && <NowStrip {...props} />}
         {visible.map((conversation, index) => (
           <ChatRow
             key={conversation.id}
@@ -317,6 +319,36 @@ export default function Sidebar(props) {
       {panel === "channel" && <NewChannelPanel {...props} onClose={() => setPanel(null)} />}
       {panel === "discover" && <DiscoverPanel {...props} onClose={() => setPanel(null)} />}
     </aside>
+  );
+}
+
+/* Faixa "Agora": carinhas de quem está em chamada, jogando ou online. */
+function NowStrip({ users = [], me, online, voiceRooms, games = [], conversations, onOpen, onOpenDirect, voice }) {
+  const items = useMemo(() => nowStrip({ users, meId: me.id, online, rooms: voiceRooms || {}, games }), [users, me.id, online, voiceRooms, games]);
+  if (items.length === 0) return null;
+  function open(item) {
+    if (item.kind === "call") {
+      if (conversations.some((conversation) => conversation.id === item.roomId)) return onOpen(item.roomId);
+      return voice?.join(item.roomId);
+    }
+    onOpenDirect(item.user.id);
+  }
+  return (
+    <div className="now-strip" role="list" aria-label="Agora">
+      <span className="now-title">agora</span>
+      <div className="now-scroll">
+        {items.map((item) => (
+          <button key={item.user.id} role="listitem" className={`now-person is-${item.kind}`} onClick={() => open(item)} title={`${item.user.displayName} · ${item.label}`}>
+            <span className="now-face">
+              <Avatar src={item.user.avatarUrl} name={item.user.displayName} size={46} tint={item.user.id} />
+              <i className="now-badge" aria-hidden="true">{item.kind === "call" ? "🔊" : item.kind === "game" ? "🎮" : ""}</i>
+            </span>
+            <span className="now-name ellipsis">{item.user.displayName.split(" ")[0]}</span>
+            <small className="now-what ellipsis">{item.label}</small>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

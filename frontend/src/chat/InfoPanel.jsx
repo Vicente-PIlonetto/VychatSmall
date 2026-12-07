@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Download, FileText, Wallet, LogOut, MessageSquare, Pencil, Search, ShieldCheck, Trash2, UserMinus, UserPlus, X } from "lucide-react";
 import { api, fileUrl } from "../lib/api.js";
-import { fileSize, formatTime, lastSeenLabel, listDate } from "../lib/format.js";
+import { fileSize, formatTime, lastSeenLabel, listDate, nameColor } from "../lib/format.js";
 import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
 import { PhotoPicker } from "./Sidebar.jsx";
 import { Toggle } from "./Settings.jsx";
@@ -179,7 +179,10 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf
         <h2>{isGroup ? "Dados do grupo" : "Dados do contato"}</h2>
       </header>
       <div className="aside-body">
-        <section className="info-hero">
+        <section className={`info-hero ${!isGroup ? "has-cover" : ""}`}>
+          {!isGroup && (
+            <div className="info-cover" aria-hidden="true" style={{ "--tile": nameColor(peer?.id || ""), backgroundImage: peer?.coverUrl ? `url("${peer.coverUrl}")` : undefined }} />
+          )}
           {isGroup ? (
             <PhotoPicker url={conversation.avatarUrl} name={conversation.title} tint={conversation.id} onPick={changePhoto} disabled={!amAdmin} />
           ) : (
