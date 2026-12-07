@@ -2,6 +2,7 @@ import fs from "node:fs";
 import bcrypt from "bcryptjs";
 import { v4 as uuid } from "uuid";
 import { NOT_EXPIRED, attachmentKind, db, messagePublic, userPublic } from "./database.js";
+import { removePreviewImages } from "./previewFiles.js";
 
 export { userPublic };
 
@@ -633,11 +634,12 @@ export function deleteMessage({ messageId, userId, scope }) {
   }
   const files = db.prepare("SELECT path FROM attachments WHERE message_id = ?").all(messageId);
   db.transaction(() => {
-    db.prepare("UPDATE messages SET content = '', deleted_at = ? WHERE id = ?").run(nowIso(), messageId);
+    db.prepare("UPDATE messages SET content = '', link_preview = NULL, deleted_at = ? WHERE id = ?").run(nowIso(), messageId);
     db.prepare("DELETE FROM attachments WHERE message_id = ?").run(messageId);
     db.prepare("DELETE FROM message_reactions WHERE message_id = ?").run(messageId);
   })();
   removeFiles(files);
+  removePreviewImages([messageId]);
   return { scope: "all", message: getMessage(messageId) };
 }
 

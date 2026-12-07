@@ -1,8 +1,7 @@
 import fs from "node:fs";
-import path from "node:path";
-import { config } from "../config.js";
 import { NOT_EXPIRED, db } from "./database.js";
 import { addSystemMessage, getConversation } from "./repository.js";
+import { removePreviewImages } from "./previewFiles.js";
 
 /* Mensagens temporárias: prazo por conversa. */
 
@@ -58,18 +57,4 @@ export function sweepExpired(now = new Date().toISOString()) {
     byConversation.get(row.conversation_id).push(row.id);
   });
   return [...byConversation].map(([conversationId, list]) => ({ conversationId, ids: list }));
-}
-
-export function previewDir() {
-  return path.join(config.uploadDir, "previews");
-}
-
-/** Remove uploads/previews/<id>.* das mensagens indicadas. */
-export function removePreviewImages(ids) {
-  const dir = previewDir();
-  if (!fs.existsSync(dir)) return;
-  const wanted = new Set(ids);
-  fs.readdirSync(dir).forEach((name) => {
-    if (wanted.has(name.replace(/\.[^.]+$/, ""))) fs.rmSync(path.join(dir, name), { force: true });
-  });
 }

@@ -336,6 +336,15 @@ function pollPublic(messageId, settings) {
   };
 }
 
+function previewPublic(messageId, raw) {
+  try {
+    const { image, ...data } = JSON.parse(raw);
+    return { ...data, imageUrl: image ? `/api/messages/${messageId}/preview-image` : null };
+  } catch {
+    return null;
+  }
+}
+
 export function messagePublic(row) {
   if (!row) return null;
   const deleted = Boolean(row.deleted_at);
@@ -367,7 +376,7 @@ export function messagePublic(row) {
     content: deleted ? "" : row.content,
     createdAt: row.created_at,
     expiresAt: row.expires_at || null,
-    linkPreview: !deleted && row.link_preview ? JSON.parse(row.link_preview) : null,
+    linkPreview: !deleted && row.link_preview ? previewPublic(row.id, row.link_preview) : null,
     editedAt: row.edited_at,
     deletedAt: row.deleted_at || null,
     reactions: reactions.map((item) => ({ userId: item.user_id, emoji: item.emoji })),

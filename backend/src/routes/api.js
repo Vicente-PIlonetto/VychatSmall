@@ -16,6 +16,9 @@ import { STICKER_URL_RE, listStickers, removeSticker, saveSticker } from "../db/
 import { attachReceipt, canSeeReceipt, cancelScheduled, commissionRow, createPoll, listGoals, listScheduled, scheduleMessage, setGoal, setStatus, votePoll } from "../db/extras.js";
 import { acceptInvite, changeOwnPassword, checkInvite, logoutOtherDevices } from "../db/security.js";
 import { setDisappearing } from "../db/disappearing.js";
+import { attachPreview, clearPreview } from "../db/linkPreviews.js";
+import { previewImagePath } from "../db/previewFiles.js";
+import { extractFirstUrl } from "../linkPreview.js";
 import { conversationLibrary, forwardMessage, listPinnedMessages, messagesAround, pinMessage, saveMentions, searchMessages } from "../db/work.js";
 import { createCommission, deleteCommission, listCommissions, updateCommission } from "../db/commissions.js";
 import {
@@ -647,6 +650,7 @@ export function apiRouter(io) {
     const withMentions = mentioned.length ? getMessage(message.id) : message;
     io.to(req.params.id).emit("message:new", { ...withMentions, clientId: req.body.clientId || null });
     res.status(201).json({ message: withMentions });
+    schedulePreview(io, message.id);
     if (mentioned.length) {
       sendPush(mentioned, {
         title: conversation.type === "group" ? conversation.title : req.user.display_name,
@@ -673,7 +677,13 @@ export function apiRouter(io) {
   });
 
   router.patch("/messages/:id", authenticate, json, (req, res) => {
+    const previousUrl = extractFirstUrl(getMessage(req.params.id)?.content || "");
     const message = editMessage({ messageId: req.params.id, userId: req.user.id, content: req.body?.content });
+    if (message && !message.error && extractFirstUrl(message.content) !== previousUrl) {
+      clearPreview(message.id);
+      message.linkPreview = null;
+      schedulePreview(io, message.id);
+    }
     if (message?.error) return res.status(400).json({ error: message.error });
     if (!message) return res.status(403).json({ error: "Você não pode editar essa mensagem." });
     io.to(message.conversationId).emit("message:updated", message);
@@ -699,6 +709,18 @@ export function apiRouter(io) {
     if (!message) return res.status(404).json({ error: "Mensagem não encontrada." });
     io.to(message.conversationId).emit("message:updated", message);
     res.json({ message });
+  });
+
+  router.get("/messages/:id/preview-image", authenticate, (req, res) => {
+    const message = getMessage(req.params.id);
+    const file = message && !message.deletedAt && message.linkPreview && isMember(message.conversationId, req.user.id)
+      && (!message.expiresAt || message.expiresAt > new Date().toISOString())
+      ? previewImagePath(message.id)
+      : null;
+    if (!file) return res.status(404).end();
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.set("Cache-Control", "private, max-age=86400");
+    res.sendFile(file);
   });
 
   router.get("/files/:id", authenticate, (req, res) => {
@@ -755,4 +777,11 @@ function uniqueUploadedFiles(files = []) {
   }
 
   return unique;
+}
+
+/** Busca a prévia do link em segundo plano e avisa a conversa quando ficar pronta. */
+export function schedulePreview(io, messageId) {
+  attachPreview(messageId)
+    .then((updated) => updated && io.to(updated.conversationId).emit("message:updated", updated))
+    .catch((error) => console.error("Falha na prévia de link:", error.message));
 }

@@ -6,12 +6,13 @@ import cors from "cors";
 import helmet from "helmet";
 import { config } from "./config.js";
 import { migrate } from "./db/database.js";
-import { apiRouter } from "./routes/api.js";
+import { apiRouter, schedulePreview } from "./routes/api.js";
 import { adminApiRouter } from "./routes/admin.js";
 import { attachSocket } from "./socket/index.js";
 import { startReminders } from "./reminders.js";
 import { dueScheduled } from "./db/extras.js";
 import { sweepExpired } from "./db/disappearing.js";
+import { sweepOrphanPreviews } from "./db/linkPreviews.js";
 import { memberIdsOf } from "./db/repository.js";
 
 migrate();
@@ -48,6 +49,7 @@ setInterval(() => {
   dueScheduled().forEach((message) => {
     memberIdsOf(message.conversationId).forEach((userId) => io.in(`user:${userId}`).socketsJoin(message.conversationId));
     io.to(message.conversationId).emit("message:new", message);
+    schedulePreview(io, message.id);
   });
 }, 15000);
 
@@ -55,6 +57,7 @@ setInterval(() => {
 setInterval(() => {
   try {
     sweepExpired().forEach(({ conversationId, ids }) => io.to(conversationId).emit("message:expired", { conversationId, ids }));
+    sweepOrphanPreviews();
   } catch (error) {
     console.error("Falha ao apagar mensagens temporárias:", error);
   }
