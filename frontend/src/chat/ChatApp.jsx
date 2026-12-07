@@ -15,7 +15,7 @@ import { usePrefs } from "../lib/prefs.js";
 import { playSound } from "../lib/sound.js";
 import { setFaviconBadge } from "../lib/favicon.js";
 import { checkVersion } from "../lib/version.js";
-import { applyExpired } from "../lib/expired.js";
+import { applyExpired, expiredIds } from "../lib/expired.js";
 import { localNotification, pushStatus, syncPush, disablePush } from "../lib/push.js";
 
 export default function ChatApp() {
@@ -187,6 +187,24 @@ function Messenger({ session, setSession }) {
       if (!entry) return current;
       return { ...current, [conversationId]: { ...entry, messages: updater(entry.messages) } };
     });
+  }, []);
+
+  // Mensagens temporárias somem na hora em que vencem, sem esperar a varredura do servidor.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCache((current) => {
+        let changed = false;
+        const next = { ...current };
+        Object.entries(current).forEach(([id, entry]) => {
+          const gone = entry?.messages ? expiredIds(entry.messages) : [];
+          if (!gone.length) return;
+          changed = true;
+          next[id] = { ...entry, messages: applyExpired(entry.messages, gone) };
+        });
+        return changed ? next : current;
+      });
+    }, 2000);
+    return () => clearInterval(timer);
   }, []);
 
   /* ── Socket ── */

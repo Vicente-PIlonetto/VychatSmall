@@ -1903,7 +1903,7 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
 }
 
 /* ───────────── Mensagens temporárias ───────────── */
-.disappearing-choices { display: grid; grid-template-columns: repeat(5, 1fr); margin: 6px 18px 0; }
+.disappearing-choices { display: grid; grid-template-columns: repeat(4, 1fr); margin: 6px 18px 0; }
 .disappearing-choices button { padding: 7px 4px; font-size: 12.5px; white-space: nowrap; }
 .disappearing-choices button:disabled { cursor: not-allowed; }
 .disappearing-choices button:disabled:not(.on) { opacity: 0.45; background: transparent; }
@@ -1970,3 +1970,7 @@ button.voice-face:disabled { cursor: default; opacity: 1; }
 .person-volume { padding: 10px 12px; width: 240px; }
 .volume-pct { width: 38px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; }
 .sound-name-row { display: grid; grid-template-columns: 80px 1fr; gap: 10px; }
+
+.ptt-btn { touch-action: none; user-select: none; -webkit-user-select: none; }
+.ptt-btn.live { background: var(--ok) !important; color: #fff !important; }
+.key-capture { min-width: 120px; }

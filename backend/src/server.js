@@ -49,7 +49,7 @@ setInterval(() => {
   dueScheduled().forEach((message) => announceNewMessage(io, message, { preview: schedulePreview }));
 }, 15000);
 
-// Mensagens temporárias: apaga as vencidas a cada 60 s.
+// Mensagens temporárias: apaga as vencidas a cada 15 s (há prazos de 1 minuto).
 setInterval(() => {
   try {
     sweepExpired().forEach(({ conversationId, ids }) => io.to(conversationId).emit("message:expired", { conversationId, ids }));
@@ -57,7 +57,7 @@ setInterval(() => {
   } catch (error) {
     console.error("Falha ao apagar mensagens temporárias:", error);
   }
-}, 60000);
+}, 15000);
 
 server.listen(config.port, config.host, () => {
   console.log(`VyChat Small rodando em http://${config.host}:${config.port}`);

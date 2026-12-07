@@ -1,4 +1,4 @@
-import { getVolume, setVolume } from "./volumes.js";
+import { getVolume, setVolume, volumePlan } from "./volumes.js";
 /*
  * Sessão de voz em malha (cada participante conecta direto com os outros).
  * Usa "perfect negotiation" para permitir ligar/desligar o compartilhamento de
@@ -21,6 +21,8 @@ export class VoiceSession {
     this.cameraStream = null;
     this.muted = false;
     this.deafened = false;
+    this.ptt = false;
+    this.talking = false;
     this.closed = false;
     this.audioContext = null;
     this.meters = new Map();
@@ -40,6 +42,8 @@ export class VoiceSession {
       conversationId: this.conversationId,
       muted: this.muted,
       deafened: this.deafened,
+      ptt: this.ptt,
+      talking: this.talking,
       sharing: Boolean(this.screenStream),
       localScreen: this.screenStream,
       camera: Boolean(this.cameraStream),
@@ -98,8 +102,7 @@ export class VoiceSession {
       screenSenders: []
     };
     peer.audio.autoplay = true;
-    peer.audio.muted = this.deafened;
-    peer.audio.volume = getVolume(user?.id);
+    this.applyVolume(peer);
     this.peers.set(socketId, peer);
 
     this.localStream?.getTracks().forEach((track) => pc.addTrack(track, this.localStream));
@@ -134,13 +137,14 @@ export class VoiceSession {
           peer.screenAudio ||= new Audio();
           peer.screenAudio.autoplay = true;
           peer.screenAudio.muted = this.deafened;
-          peer.screenAudio.volume = getVolume(peer.user?.id);
+          peer.screenAudio.volume = Math.min(1, getVolume(peer.user?.id));
           peer.screenAudio.srcObject = stream;
         }
         track.onended = () => this.clearRemoteScreen(peer);
       } else {
         peer.audio.srcObject = stream;
         peer.audio.play?.().catch(() => {});
+        this.applyVolume(peer);
         this.meter(socketId, stream);
       }
       this.emitChange();
@@ -205,6 +209,8 @@ export class VoiceSession {
     peer.audio.srcObject = null;
     if (peer.screenAudio) peer.screenAudio.srcObject = null;
     this.meters.get(socketId)?.disconnect?.();
+    peer.gainSource?.disconnect();
+    peer.gain?.disconnect();
     this.meters.delete(socketId);
     this.speaking.delete(socketId);
     this.peers.delete(socketId);
@@ -213,7 +219,7 @@ export class VoiceSession {
 
   setMuted(muted) {
     this.muted = muted;
-    this.localStream?.getAudioTracks().forEach((track) => { track.enabled = !muted; });
+    this.applyMic();
     this.socket.emit("voice:update", { muted });
     this.emitChange();
   }
@@ -223,15 +229,62 @@ export class VoiceSession {
     const volume = setVolume(userId, value);
     this.peers.forEach((peer) => {
       if (peer.user?.id !== userId) return;
-      peer.audio.volume = volume;
-      if (peer.screenAudio) peer.screenAudio.volume = volume;
+      this.applyVolume(peer);
+      if (peer.screenAudio) peer.screenAudio.volume = Math.min(1, volume);
     });
+    return volume;
+  }
+
+  /** Aplica o volume da pessoa: até 100% no elemento, acima disso com ganho (Web Audio). */
+  applyVolume(peer) {
+    const plan = volumePlan(getVolume(peer.user?.id), this.deafened, Boolean(peer.gain));
+    if (plan.gain !== null && !peer.gain && peer.audio.srcObject) {
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        this.audioContext ||= new AudioContext();
+        this.audioContext.resume?.();
+        peer.gainSource = this.audioContext.createMediaStreamSource(peer.audio.srcObject);
+        peer.gain = this.audioContext.createGain();
+        peer.gainSource.connect(peer.gain).connect(this.audioContext.destination);
+      } catch {
+        peer.gain = null;
+      }
+    }
+    if (plan.gain !== null && !peer.gain) {
+      // Sem Web Audio (ou ainda sem áudio): fica no máximo do elemento.
+      peer.audio.volume = 1;
+      peer.audio.muted = this.deafened;
+      return;
+    }
+    peer.audio.volume = plan.elementVolume;
+    peer.audio.muted = plan.elementMuted;
+    if (peer.gain) peer.gain.gain.value = plan.gain;
+  }
+
+  /** Microfone aberto = não silenciado e, no push-to-talk, segurando a tecla. */
+  applyMic() {
+    const open = !this.muted && (!this.ptt || this.talking);
+    this.localStream?.getAudioTracks().forEach((track) => { track.enabled = open; });
+  }
+
+  setPushToTalk(on) {
+    this.ptt = Boolean(on);
+    this.talking = false;
+    this.applyMic();
+    this.emitChange();
+  }
+
+  setTalking(on) {
+    if (!this.ptt || this.talking === Boolean(on)) return;
+    this.talking = Boolean(on);
+    this.applyMic();
+    this.emitChange();
   }
 
   setDeafened(deafened) {
     this.deafened = deafened;
     this.peers.forEach((peer) => {
-      peer.audio.muted = deafened;
+      this.applyVolume(peer);
       if (peer.screenAudio) peer.screenAudio.muted = deafened;
     });
     // Como no Discord: ensurdecer também silencia o microfone.
@@ -333,7 +386,7 @@ export class VoiceSession {
       meter.analyser.getByteTimeDomainData(meter.data);
       let peak = 0;
       for (const value of meter.data) peak = Math.max(peak, Math.abs(value - 128));
-      const muted = id === "self" && this.muted;
+      const muted = id === "self" && (this.muted || (this.ptt && !this.talking));
       const talking = !muted && peak > 10;
       if (talking !== this.speaking.has(id)) {
         changed = true;

@@ -8,3 +8,8 @@ export function applyExpired(messages, ids) {
     .filter((message) => !gone.has(message.id))
     .map((message) => (message.replyTo && gone.has(message.replyTo.id) ? { ...message, replyTo: { id: null, missing: true } } : message));
 }
+
+/** Ids das mensagens cujo prazo já passou pelo relógio deste aparelho. */
+export function expiredIds(messages, now = Date.now()) {
+  return messages.filter((message) => message.expiresAt && Date.parse(message.expiresAt) <= now).map((message) => message.id);
+}

@@ -186,3 +186,12 @@ test("mensagem vencida não pode ser editada, reagida, fixada nem votada", async
   assert.equal(extras.votePoll(poll.id, f.member.id, [0]), null);
   d.sweepExpired();
 });
+
+test("prazos curtos (1 e 5 minutos) valem em conversa direta", () => {
+  for (const [seconds, label] of [[60, "1 minuto"], [300, "5 minutos"]]) {
+    const result = d.setDisappearing(f.direct.id, f.admin.id, seconds);
+    assert.equal(result.error, undefined);
+    assert.match(result.systemMessage.content, new RegExp(label));
+  }
+  d.setDisappearing(f.direct.id, f.admin.id, null);
+});

@@ -70,6 +70,8 @@ function Highlight({ text, query }) {
 
 const DISAPPEARING_CHOICES = [
   [null, "Desligadas"],
+  [60, "1 min"],
+  [300, "5 min"],
   [3600, "1 hora"],
   [86400, "24 horas"],
   [604800, "7 dias"],

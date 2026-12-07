@@ -17,3 +17,15 @@ test("remove as vencidas e limpa citações a elas", () => {
 test("lista de fixadas perde as vencidas", () => {
   assert.deepEqual(applyExpired([{ id: "a" }, { id: "p" }], ["a"]).map((m) => m.id), ["p"]);
 });
+
+import { expiredIds } from "../src/lib/expired.js";
+
+test("expiredIds pega só as que já venceram pelo relógio", () => {
+  const now = Date.parse("2026-12-07T20:00:00Z");
+  const list = [
+    { id: "a", expiresAt: "2026-12-07T19:59:59Z" },
+    { id: "b", expiresAt: "2026-12-07T20:00:30Z" },
+    { id: "c" }
+  ];
+  assert.deepEqual(expiredIds(list, now), ["a"]);
+});

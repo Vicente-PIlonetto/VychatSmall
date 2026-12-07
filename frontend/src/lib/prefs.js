@@ -42,6 +42,8 @@ const DEFAULTS = {
   theme: "oled",
   accent: "cobalt",
   enterToSend: true,
+  pushToTalk: false,
+  pttKey: "KeyV",
   textSize: "normal",
   wallpaper: "none",
   wallpaperDim: 0,

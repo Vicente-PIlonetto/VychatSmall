@@ -16,6 +16,8 @@ import {
   Volume2
 } from "lucide-react";
 import { api } from "../lib/api.js";
+import { keyLabel } from "../lib/keys.js";
+import { getPrefs, usePrefs } from "../lib/prefs.js";
 import { createRingtone } from "../lib/audio.js";
 import { formatDuration } from "../lib/format.js";
 import { screenShareSupported, VoiceSession } from "../lib/voice.js";
@@ -33,6 +35,32 @@ export function useVoice({ socket, me, toast, conversations }) {
   const iceRef = useRef(null);
   const ringtoneRef = useRef(null);
   const outgoingTimer = useRef(null);
+  const [prefs] = usePrefs();
+  const inCall = Boolean(call);
+
+  // Push-to-talk: com a opção ligada, o microfone só abre enquanto a tecla está apertada.
+  useEffect(() => {
+    sessionRef.current?.setPushToTalk(prefs.pushToTalk);
+    if (!inCall || !prefs.pushToTalk) return undefined;
+    const typing = (target) => target?.closest?.("input, textarea, [contenteditable=true]");
+    const down = (event) => {
+      if (event.code !== prefs.pttKey || event.repeat || typing(event.target)) return;
+      event.preventDefault();
+      sessionRef.current?.setTalking(true);
+    };
+    const up = (event) => {
+      if (event.code === prefs.pttKey) sessionRef.current?.setTalking(false);
+    };
+    const release = () => sessionRef.current?.setTalking(false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", release);
+    };
+  }, [inCall, prefs.pushToTalk, prefs.pttKey]);
 
   const stopRingtone = () => {
     ringtoneRef.current?.stop();
@@ -132,6 +160,7 @@ export function useVoice({ socket, me, toast, conversations }) {
       const session = new VoiceSession({ socket, conversationId, iceServers: iceRef.current, onChange: setCall });
       sessionRef.current = session;
       await session.start();
+      session.setPushToTalk(getPrefs().pushToTalk);
     } catch (error) {
       sessionRef.current = null;
       setCall(null);
@@ -175,6 +204,8 @@ export function useVoice({ socket, me, toast, conversations }) {
     },
     toggleMute: () => sessionRef.current?.setMuted(!sessionRef.current.muted),
     setUserVolume: (userId, value) => sessionRef.current?.setUserVolume(userId, value),
+    setTalking: (on) => sessionRef.current?.setTalking(on),
+    pttKey: keyLabel(prefs.pttKey),
     socket,
     toggleDeafen: () => sessionRef.current?.setDeafened(!sessionRef.current.deafened),
     toggleCamera: async () => {
@@ -254,9 +285,22 @@ export function VoiceDock({ voice, conversations, onOpenConversation, toast }) {
         })}
       </div>
       <div className="voice-dock-actions">
-        <IconButton label={call.muted ? "Ativar microfone" : "Silenciar microfone"} className={call.muted ? "off" : ""} onClick={voice.toggleMute}>
-          {call.muted ? <MicOff size={18} /> : <Mic size={18} />}
-        </IconButton>
+        {call.ptt && !call.muted ? (
+          <IconButton
+            label={`Segure para falar (ou a tecla ${voice.pttKey})`}
+            className={`ptt-btn ${call.talking ? "live" : ""}`}
+            onPointerDown={(event) => { event.currentTarget.setPointerCapture?.(event.pointerId); voice.setTalking(true); }}
+            onPointerUp={() => voice.setTalking(false)}
+            onPointerCancel={() => voice.setTalking(false)}
+            onContextMenu={(event) => event.preventDefault()}
+          >
+            <Mic size={18} />
+          </IconButton>
+        ) : (
+          <IconButton label={call.muted ? "Ativar microfone" : "Silenciar microfone"} className={call.muted ? "off" : ""} onClick={voice.toggleMute}>
+            {call.muted ? <MicOff size={18} /> : <Mic size={18} />}
+          </IconButton>
+        )}
         <IconButton label={call.deafened ? "Voltar a ouvir" : "Silenciar todos (ensurdecer)"} className={call.deafened ? "off" : ""} onClick={voice.toggleDeafen}>
           {call.deafened ? <HeadphoneOff size={18} /> : <Headphones size={18} />}
         </IconButton>

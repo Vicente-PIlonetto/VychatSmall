@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Sparkles, Trash2, Volume2 } from "lucide-react";
 import { api, uploadWithProgress } from "../lib/api.js";
-import { getVolume, setVolume } from "../lib/volumes.js";
+import { getVolume, MAX_VOLUME, setVolume } from "../lib/volumes.js";
 import { Dialog, IconButton, PopMenu, Spinner } from "../ui/index.jsx";
 
 /* ───────────── Soundboard: sons curtos tocados por todos na chamada ───────────── */
@@ -27,7 +27,7 @@ async function soundUrl(token, id) {
 export async function playSound(token, id) {
   try {
     const audio = new Audio(await soundUrl(token, id));
-    audio.volume = getVolume(VOLUME_KEY);
+    audio.volume = Math.min(1, getVolume(VOLUME_KEY));
     await audio.play();
     setTimeout(() => audio.pause(), MAX_SECONDS * 1000);
   } catch {
@@ -114,7 +114,7 @@ export function SoundboardButton({ token, socket, me, deafened, toast }) {
   const [sounds, setSounds] = useState([]);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [volume, setLocalVolume] = useState(() => getVolume(VOLUME_KEY));
+  const [volume, setLocalVolume] = useState(() => Math.min(1, getVolume(VOLUME_KEY)));
   const loaded = useRef(false);
 
   const load = () => api("/api/sounds", { token }).then((data) => setSounds(data.sounds)).catch(() => {});
@@ -194,7 +194,7 @@ export function PersonVolume({ x, y, user, onChange, onClose }) {
       <strong className="ellipsis">{user.displayName}</strong>
       <label>
         <Volume2 size={16} />
-        <input type="range" min="0" max="1" step="0.05" value={value} aria-label={`Volume de ${user.displayName}`}
+        <input type="range" min="0" max={MAX_VOLUME} step="0.05" value={value} aria-label={`Volume de ${user.displayName}`}
           onChange={(event) => {
             const next = Number(event.target.value);
             setValue(next);

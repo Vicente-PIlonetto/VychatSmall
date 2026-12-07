@@ -5,9 +5,9 @@ import { removePreviewImages } from "./previewFiles.js";
 
 /* Mensagens temporárias: prazo por conversa. */
 
-export const DISAPPEARING_OPTIONS = [3600, 86400, 604800, 7776000];
+export const DISAPPEARING_OPTIONS = [60, 300, 3600, 86400, 604800, 7776000];
 
-const LABELS = { 3600: "1 hora", 86400: "24 horas", 604800: "7 dias", 7776000: "90 dias" };
+const LABELS = { 60: "1 minuto", 300: "5 minutos", 3600: "1 hora", 86400: "24 horas", 604800: "7 dias", 7776000: "90 dias" };
 
 export function disappearingLabel(seconds) {
   return LABELS[seconds] || null;

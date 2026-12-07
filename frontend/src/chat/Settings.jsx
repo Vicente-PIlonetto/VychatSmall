@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bell, Check, EyeOff, ImagePlus, LogOut, Share, Smartphone, SquarePlus, MessageSquareText, Palette, Pencil, UserRound } from "lucide-react";
+import { ArrowLeft, Bell, Check, Mic, EyeOff, ImagePlus, LogOut, Share, Smartphone, SquarePlus, MessageSquareText, Palette, Pencil, UserRound } from "lucide-react";
 import { api } from "../lib/api.js";
 import { ACCENTS, BLUR_OPTIONS, THEMES, WALLPAPERS, usePrefs } from "../lib/prefs.js";
 import { disablePush, enablePush, isIos, pushStatus, testNotification } from "../lib/push.js";
 import { IconButton, Spinner } from "../ui/index.jsx";
 import { playSound } from "../lib/sound.js";
+import { keyLabel } from "../lib/keys.js";
 import { promptInstall, useInstall } from "../lib/install.js";
 import { PhotoPicker } from "./Sidebar.jsx";
 
@@ -14,6 +15,7 @@ const SECTIONS = [
   { id: "privacidade", label: "privacidade", icon: EyeOff, hint: "desfoque automático da tela" },
   { id: "notificacoes", label: "notificações", icon: Bell, hint: "avisos de mensagens" },
   { id: "conversas", label: "conversas", icon: MessageSquareText, hint: "teclado e envio" },
+  { id: "chamadas", label: "chamadas", icon: Mic, hint: "push-to-talk" },
   { id: "instalar", label: "instalar app", icon: Smartphone, hint: "VyChat como aplicativo" },
   { id: "conta", label: "conta", icon: LogOut, hint: "sair deste aparelho" }
 ];
@@ -53,6 +55,7 @@ export default function Settings({ onClose, ...props }) {
         {section === "privacidade" && <Privacy />}
         {section === "notificacoes" && <Notifications {...props} />}
         {section === "conversas" && <Chats />}
+        {section === "chamadas" && <Calls />}
         {section === "instalar" && <InstallSection />}
         {section === "conta" && <Account {...props} />}
       </main>
@@ -357,6 +360,48 @@ function Notifications({ token, toast, onPushChange }) {
       )}
       <SoundToggle />
       {isIos() && status !== "install" && <p className="hint">No iPhone, as notificações só chegam pelo app instalado na tela de início.</p>}
+    </section>
+  );
+}
+
+function Calls() {
+  const [prefs, setPrefs] = usePrefs();
+  const [recording, setRecording] = useState(false);
+
+  useEffect(() => {
+    if (!recording) return undefined;
+    const pick = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.code !== "Escape") setPrefs({ pttKey: event.code });
+      setRecording(false);
+    };
+    window.addEventListener("keydown", pick, true);
+    return () => window.removeEventListener("keydown", pick, true);
+  }, [recording, setPrefs]);
+
+  return (
+    <section className="settings-section">
+      <div className="setting-row">
+        <span>
+          <strong>Push-to-talk</strong>
+          <small>O microfone só abre enquanto você segura a tecla. No celular, segure o botão do microfone na barra da chamada.</small>
+        </span>
+        <Toggle on={prefs.pushToTalk} onChange={() => setPrefs({ pushToTalk: !prefs.pushToTalk })} label="Push-to-talk" />
+      </div>
+      <div className="setting-row">
+        <span>
+          <strong>Tecla</strong>
+          <small>Não funciona enquanto você digita numa caixa de texto.</small>
+        </span>
+        <button className={`btn ${recording ? "primary" : "ghost"} key-capture`} onClick={() => setRecording(true)}>
+          {recording ? "aperte uma tecla…" : <kbd>{keyLabel(prefs.pttKey)}</kbd>}
+        </button>
+      </div>
+      <div className="setting-row column">
+        <span className="setting-label">volume das pessoas</span>
+        <p className="muted small-hint">Durante a chamada, toque no avatar de alguém na barra da chamada para ajustar o volume dessa pessoa (até 200%). Fica salvo neste aparelho. No iPhone o volume por pessoa não funciona.</p>
+      </div>
     </section>
   );
 }
