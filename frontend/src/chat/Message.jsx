@@ -59,6 +59,22 @@ export function RichText({ text, mentions, meId }) {
   ));
 }
 
+function LinkCard({ preview, token }) {
+  const [imageOk, setImageOk] = useState(true);
+  return (
+    <a className="link-card" href={preview.url} target="_blank" rel="noopener noreferrer">
+      {preview.imageUrl && imageOk && (
+        <img src={`${preview.imageUrl}?token=${encodeURIComponent(token)}`} alt="" loading="lazy" onError={() => setImageOk(false)} />
+      )}
+      <span className="lc-text">
+        {preview.title && <strong className="ellipsis-2">{preview.title}</strong>}
+        {preview.description && <span className="lc-desc ellipsis-2">{preview.description}</span>}
+        <small>{preview.siteName || preview.domain}</small>
+      </span>
+    </a>
+  );
+}
+
 export function plainText(text = "") {
   return text.replace(/```([\s\S]+?)```/g, "$1").replace(/[*_~`]([^*_~`\n]+)[*_~`]/g, "$1");
 }
@@ -198,6 +214,7 @@ function Message({ toast, onOpenTask, onJoinCall, callActive, message, animate, 
                   <Attachments files={message.attachments} token={token} progress={message.progress} pending={message.pending} onOpenMedia={onOpenMedia} message={message} />
                 )}
                 {message.content && <p className="text"><RichText text={message.content} mentions={message.mentions} meId={meId} /></p>}
+                {message.linkPreview && <LinkCard preview={message.linkPreview} token={token} />}
               </>
             )}
             <span className={`meta ${mediaOnly ? "on-media" : ""}`}>
