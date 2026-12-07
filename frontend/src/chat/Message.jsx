@@ -2,8 +2,6 @@ import React, { memo, useEffect, useRef, useState } from "react";
 import { Timer,
   AlertCircle,
   Ban,
-  Check,
-  CheckCheck,
   ListChecks,
   Forward,
   MoreHorizontal,
@@ -101,9 +99,8 @@ export function receiptFor(message, conversation, meId) {
 function ReceiptIcon({ status }) {
   if (status === "pending") return <Clock3 size={13} className="tick" aria-label="Enviando" />;
   if (status === "failed") return <AlertCircle size={14} className="tick failed" aria-label="Não enviada" />;
-  if (status === "read") return <CheckCheck size={16} className="tick read" aria-label="Lida" />;
-  if (status === "delivered") return <CheckCheck size={16} className="tick" aria-label="Entregue" />;
-  return <Check size={16} className="tick" aria-label="Enviada" />;
+  // Enviada/entregue/vista aparecem na linha "Visto" embaixo da última mensagem.
+  return null;
 }
 
 function Message({ toast, onOpenTask, onJoinCall, callActive, message, animate, mine, meId, group, continued, status, token, highlighted, onMenu, onReact, onReply, onJump, onOpenMedia, onRetry, onDiscard, usersById }) {

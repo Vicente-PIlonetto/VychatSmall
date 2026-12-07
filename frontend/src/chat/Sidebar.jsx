@@ -3,7 +3,6 @@ import {
   Ban,
   Camera,
   Check,
-  CheckCheck,
   ChevronDown,
   FileText,
   Headphones,
@@ -321,11 +320,10 @@ export default function Sidebar(props) {
   );
 }
 
+// Sem marquinhas: "Você:" na prévia, ou "Visto ·" quando já leram.
 function Ticks({ status }) {
-  if (status === "read") return <CheckCheck size={16} className="tick read" aria-label="Lida" />;
-  if (status === "delivered") return <CheckCheck size={16} className="tick" aria-label="Entregue" />;
-  if (status === "sent") return <Check size={16} className="tick" aria-label="Enviada" />;
-  return null;
+  if (status === "read") return <span className="preview-author preview-seen">Visto ·</span>;
+  return <span className="preview-author">Você:</span>;
 }
 
 const KIND_ICONS = { image: Image, video: Video, audio: Headphones, file: FileText };

@@ -30,6 +30,7 @@ import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/in
 import { Check, Timer } from "lucide-react";
 import { Logo } from "./Login.jsx";
 import Message, { receiptFor } from "./Message.jsx";
+import { seenLine } from "../lib/receipts.js";
 import EmojiPicker from "../ui/EmojiPicker.jsx";
 import ZoomImage from "../ui/ZoomImage.jsx";
 import { createSticker, saveSticker } from "../lib/sticker.js";
@@ -260,6 +261,14 @@ export default function ChatView(props) {
 
   /* ── Lista com separadores ── */
 
+  // Recibo "Visto": a linha embaixo da minha última mensagem; o relógio refaz o "há N min".
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const seen = useMemo(() => seenLine(messages, conversation, me.id, clock), [messages, conversation, me.id, clock]);
+
   const rows = useMemo(() => {
     const out = [];
     messages.forEach((message, index) => {
@@ -364,6 +373,7 @@ export default function ChatView(props) {
             const { message } = row;
             const mine = message.senderId === me.id;
             return (
+              <React.Fragment key={message.clientId || message.id}>
               <Message
                 key={message.clientId || message.id}
                 animate={Date.parse(message.createdAt) > mountedAt.current - 500}
@@ -388,6 +398,20 @@ export default function ChatView(props) {
                 callActive={Boolean(props.voice.rooms[conversation.id])}
                 onDiscard={props.onDiscard}
               />
+              {seen?.messageId === message.id && (
+                <div className={`seen-line ${seen.seenBy.length ? "is-seen" : ""}`} aria-live="polite">
+                  {isGroup && seen.seenBy.length > 0 && (
+                    <span className="seen-faces">
+                      {seen.seenBy.slice(0, 5).map((id) => {
+                        const user = usersById?.get(id);
+                        return <Avatar key={id} src={user?.avatarUrl} name={user?.displayName || "?"} size={16} tint={id} />;
+                      })}
+                    </span>
+                  )}
+                  {seen.text}
+                </div>
+              )}
+              </React.Fragment>
             );
           })}
           {typers.length > 0 && (

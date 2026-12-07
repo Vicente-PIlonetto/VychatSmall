@@ -263,3 +263,12 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-fx="medium"] .ambient, :root[data-fx="max"] .ambient { animation: none; }
 }
+
+/* Recibo "Visto": texto discreto embaixo da minha última mensagem. */
+.seen-line { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 2px 6px 6px; font-size: 12px; color: var(--ink-3); animation: seen-in 0.25s ease; }
+.seen-line.is-seen { color: var(--ink-2); }
+.seen-faces { display: inline-flex; }
+.seen-faces .avatar { margin-left: -4px; box-shadow: 0 0 0 1.5px var(--bg); border-radius: 50%; }
+@keyframes seen-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .seen-line { animation: none; } }
+.preview-author.preview-seen { color: var(--ink-3); font-weight: 500; }
