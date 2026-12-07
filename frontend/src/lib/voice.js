@@ -1,3 +1,4 @@
+import { getVolume, setVolume } from "./volumes.js";
 /*
  * Sessão de voz em malha (cada participante conecta direto com os outros).
  * Usa "perfect negotiation" para permitir ligar/desligar o compartilhamento de
@@ -98,6 +99,7 @@ export class VoiceSession {
     };
     peer.audio.autoplay = true;
     peer.audio.muted = this.deafened;
+    peer.audio.volume = getVolume(user?.id);
     this.peers.set(socketId, peer);
 
     this.localStream?.getTracks().forEach((track) => pc.addTrack(track, this.localStream));
@@ -132,6 +134,7 @@ export class VoiceSession {
           peer.screenAudio ||= new Audio();
           peer.screenAudio.autoplay = true;
           peer.screenAudio.muted = this.deafened;
+          peer.screenAudio.volume = getVolume(peer.user?.id);
           peer.screenAudio.srcObject = stream;
         }
         track.onended = () => this.clearRemoteScreen(peer);
@@ -213,6 +216,16 @@ export class VoiceSession {
     this.localStream?.getAudioTracks().forEach((track) => { track.enabled = !muted; });
     this.socket.emit("voice:update", { muted });
     this.emitChange();
+  }
+
+  /** Volume de uma pessoa (0 a 1), lembrado neste aparelho. */
+  setUserVolume(userId, value) {
+    const volume = setVolume(userId, value);
+    this.peers.forEach((peer) => {
+      if (peer.user?.id !== userId) return;
+      peer.audio.volume = volume;
+      if (peer.screenAudio) peer.screenAudio.volume = volume;
+    });
   }
 
   setDeafened(deafened) {

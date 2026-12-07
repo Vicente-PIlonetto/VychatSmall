@@ -220,6 +220,17 @@ export function migrate() {
       PRIMARY KEY (message_id, user_id, idx),
       FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS soundboard (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      emoji TEXT,
+      path TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      uploaded_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(uploaded_by) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS scheduled_messages (
       id TEXT PRIMARY KEY,
       conversation_id TEXT NOT NULL,

@@ -1950,3 +1950,23 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
 }
 
 .mention-everyone { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; flex: none; }
+
+/* Soundboard e volume por pessoa */
+button.voice-face { padding: 0; background: none; border: 0; cursor: pointer; }
+button.voice-face:disabled { cursor: default; opacity: 1; }
+.soundboard { width: 300px; padding: 10px; }
+.soundboard-head { display: flex; align-items: center; padding: 2px 4px 8px; }
+.soundboard-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sound-pad { display: grid; justify-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 10px; background: var(--panel-3); color: var(--ink); font-size: 12px; min-width: 0; }
+.sound-pad > span:last-child { max-width: 100%; }
+.sound-pad:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, var(--panel-3)); }
+.sound-pad:active:not(:disabled) { transform: scale(0.96); }
+.sound-pad.removable { background: color-mix(in srgb, var(--danger, #d64545) 25%, var(--panel-3)); }
+.sound-pad.add { color: var(--ink-2); border: 1px dashed var(--line); background: none; }
+.sound-emoji-big { font-size: 22px; line-height: 26px; height: 26px; display: grid; place-items: center; }
+.soundboard-empty { margin: 8px 4px 0; color: var(--ink-3); font-size: 12.5px; }
+.soundboard-volume, .person-volume label { display: flex; align-items: center; gap: 8px; padding: 10px 4px 2px; color: var(--ink-2); }
+.soundboard-volume input, .person-volume input { flex: 1; accent-color: var(--accent); }
+.person-volume { padding: 10px 12px; width: 240px; }
+.volume-pct { width: 38px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.sound-name-row { display: grid; grid-template-columns: 80px 1fr; gap: 10px; }

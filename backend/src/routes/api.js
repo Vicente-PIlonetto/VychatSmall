@@ -18,6 +18,7 @@ import { acceptInvite, changeOwnPassword, checkInvite, logoutOtherDevices } from
 import { setDisappearing } from "../db/disappearing.js";
 import { iceServersFor } from "../turn.js";
 import { announceNewMessage } from "../notify.js";
+import { MAX_SOUND_BYTES, addSound, deleteSound, getSoundFile, listSounds } from "../db/sounds.js";
 import { setWorkTools } from "../db/workTools.js";
 import { attachPreview, clearPreview } from "../db/linkPreviews.js";
 import { previewImagePath } from "../db/previewFiles.js";
@@ -69,6 +70,18 @@ const storage = multer.diskStorage({
 export const upload = multer({
   storage,
   limits: { fileSize: config.maxUploadSize }
+});
+
+const soundUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      const dir = path.join(config.uploadDir, "sounds");
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (_req, file, cb) => cb(null, `${Date.now()}-${uuid()}${path.extname(file.originalname).replace(/[^.\w]/g, "").slice(0, 8)}`)
+  }),
+  limits: { fileSize: MAX_SOUND_BYTES, files: 1 }
 });
 
 const avatarStorage = multer.diskStorage({
@@ -262,6 +275,36 @@ export function apiRouter(io) {
     if (!result) return res.status(404).json({ error: "Conversa não encontrada." });
     if (result.error) return res.status(400).json(result);
     res.status(201).json(result);
+  });
+
+  /* ── Soundboard ── */
+
+  router.get("/sounds", authenticate, (_req, res) => res.json({ sounds: listSounds() }));
+
+  router.post("/sounds", authenticate, (req, res) => {
+    soundUpload.single("file")(req, res, (error) => {
+      if (error) return res.status(400).json({ error: error.code === "LIMIT_FILE_SIZE" ? "Som grande demais: até 512 KB." : "Não foi possível enviar o som." });
+      const result = addSound(req.user.id, req.body || {}, req.file);
+      if (result.error) return res.status(400).json(result);
+      io.emit("sounds:changed");
+      res.status(201).json(result);
+    });
+  });
+
+  router.delete("/sounds/:id", authenticate, (req, res) => {
+    const result = deleteSound(req.params.id, req.user);
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    io.emit("sounds:changed");
+    res.json(result);
+  });
+
+  router.get("/sounds/:id/file", authenticate, (req, res) => {
+    const file = getSoundFile(req.params.id);
+    if (!file || !fs.existsSync(file.path)) return res.status(404).json({ error: "Som não encontrado." });
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.setHeader("Cache-Control", "private, max-age=604800, immutable");
+    res.type(file.mimeType);
+    res.sendFile(path.resolve(file.path));
   });
 
   router.patch("/scheduled/:id", authenticate, json, (req, res) => {

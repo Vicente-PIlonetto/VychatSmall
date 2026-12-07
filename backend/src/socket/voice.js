@@ -3,6 +3,7 @@ import { db } from "../db/database.js";
 import { getConversation, getMessage, isMember, memberIdsOf, userPublic } from "../db/repository.js";
 import { sendPush } from "../push.js";
 import { ensureChannelMember, isVoiceChannel } from "../db/channels.js";
+import { createSoundThrottle, getSoundFile } from "../db/sounds.js";
 
 /*
  * Salas de voz por conversa (estilo Discord). A mídia trafega direto entre os
@@ -11,6 +12,7 @@ import { ensureChannelMember, isVoiceChannel } from "../db/channels.js";
  */
 
 export const MAX_PARTICIPANTS = 8;
+const soundThrottle = createSoundThrottle({ windowMs: 10000, max: 4 });
 
 // conversationId -> { startedAt, participants: Map<socketId, participant> }
 const rooms = new Map();
@@ -154,6 +156,15 @@ export function attachVoice(io, socket) {
       if (typeof patch[key] === "boolean") participant[key] = patch[key];
     });
     broadcastState(io, conversationId);
+  });
+
+  // Soundboard: cada um toca o som localmente (sem passar pelo microfone).
+  socket.on("voice:sound", ({ soundId } = {}) => {
+    const conversationId = socketRoom.get(socket.id);
+    const participant = conversationId && rooms.get(conversationId)?.participants.get(socket.id);
+    if (!participant || participant.deafened || !getSoundFile(String(soundId || ""))) return;
+    if (!soundThrottle(user.id)) return socket.emit("voice:sound-limited");
+    io.to(`voice:${conversationId}`).emit("voice:sound", { soundId, userId: user.id, name: user.display_name });
   });
 
   // Sinalização WebRTC entre dois sockets da mesma sala.

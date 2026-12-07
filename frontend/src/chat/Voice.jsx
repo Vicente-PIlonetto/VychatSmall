@@ -20,6 +20,7 @@ import { createRingtone } from "../lib/audio.js";
 import { formatDuration } from "../lib/format.js";
 import { screenShareSupported, VoiceSession } from "../lib/voice.js";
 import { Avatar, IconButton } from "../ui/index.jsx";
+import { PersonVolume, playSound, SoundboardButton } from "./Soundboard.jsx";
 
 /* ───────────── Estado global das chamadas ───────────── */
 
@@ -66,12 +67,25 @@ export function useVoice({ socket, me, toast, conversations }) {
       sessionRef.current = null;
       setCall(null);
     };
+    const onSound = ({ soundId }) => {
+      if (sessionRef.current && !sessionRef.current.deafened) playSound(socket.auth.token, soundId);
+    };
+    let limitedAt = 0;
+    const onSoundLimited = () => {
+      if (Date.now() - limitedAt < 4000) return;
+      limitedAt = Date.now();
+      toast("Calma! Espere alguns segundos para tocar outro som.");
+    };
+    socket.on("voice:sound", onSound);
+    socket.on("voice:sound-limited", onSoundLimited);
     socket.on("voice:all", onAll);
     socket.on("voice:state", onState);
     socket.on("voice:ring", onRing);
     socket.on("voice:declined", onDeclined);
     socket.on("voice:kicked", onKicked);
     return () => {
+      socket.off("voice:sound", onSound);
+      socket.off("voice:sound-limited", onSoundLimited);
       socket.off("voice:all", onAll);
       socket.off("voice:state", onState);
       socket.off("voice:ring", onRing);
@@ -160,6 +174,8 @@ export function useVoice({ socket, me, toast, conversations }) {
       stopRingtone();
     },
     toggleMute: () => sessionRef.current?.setMuted(!sessionRef.current.muted),
+    setUserVolume: (userId, value) => sessionRef.current?.setUserVolume(userId, value),
+    socket,
     toggleDeafen: () => sessionRef.current?.setDeafened(!sessionRef.current.deafened),
     toggleCamera: async () => {
       const session = sessionRef.current;
@@ -187,8 +203,9 @@ export function useVoice({ socket, me, toast, conversations }) {
 
 /* ───────────── Barra fixa da chamada (estilo Discord) ───────────── */
 
-export function VoiceDock({ voice, conversations, onOpenConversation }) {
+export function VoiceDock({ voice, conversations, onOpenConversation, toast }) {
   const { call, rooms } = voice;
+  const [volumeFor, setVolumeFor] = useState(null);
   const [now, setNow] = useState(Date.now());
   const inCall = Boolean(call);
   useEffect(() => {
@@ -219,11 +236,20 @@ export function VoiceDock({ voice, conversations, onOpenConversation }) {
           const speaking = participant.socketId === undefined ? false
             : participant.user.id === voice.me.id ? call.speaking.has("self") : call.speaking.has(participant.socketId);
           return (
-            <span key={participant.socketId} className={`voice-face ${speaking ? "speaking" : ""}`} title={participant.user.displayName}>
+            <button
+              key={participant.socketId}
+              className={`voice-face ${speaking ? "speaking" : ""}`}
+              title={participant.user.id === voice.me.id ? participant.user.displayName : `${participant.user.displayName} · ajustar volume`}
+              disabled={participant.user.id === voice.me.id}
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                setVolumeFor({ x: rect.left, y: rect.top - 8, user: participant.user });
+              }}
+            >
               <Avatar src={participant.user.avatarUrl} name={participant.user.displayName} size={26} tint={participant.user.id} />
               {participant.muted && <i className="face-muted"><MicOff size={10} /></i>}
               {participant.sharing && <i className="face-live" title="Compartilhando a tela" />}
-            </span>
+            </button>
           );
         })}
       </div>
@@ -242,10 +268,15 @@ export function VoiceDock({ voice, conversations, onOpenConversation }) {
             {call.sharing ? <MonitorOff size={18} /> : <MonitorUp size={18} />}
           </IconButton>
         )}
+        <SoundboardButton token={voice.socket?.auth?.token} socket={voice.socket} me={voice.me} deafened={call.deafened} toast={toast} />
         <IconButton label={voice.stageOpen ? "Esconder janela da chamada" : "Abrir janela da chamada"} className={voice.stageOpen ? "on" : ""} onClick={() => voice.setStageOpen(!voice.stageOpen)}>
           <PanelTopOpen size={18} />
         </IconButton>
       </div>
+      {volumeFor && (
+        <PersonVolume x={volumeFor.x} y={volumeFor.y} user={volumeFor.user}
+          onChange={(value) => voice.setUserVolume(volumeFor.user.id, value)} onClose={() => setVolumeFor(null)} />
+      )}
     </div>
   );
 }

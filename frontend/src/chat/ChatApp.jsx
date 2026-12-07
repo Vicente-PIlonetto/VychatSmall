@@ -652,7 +652,7 @@ function Messenger({ session, setSession }) {
         meStatus={usersById.get(me.id) || me}
         voice={voice}
         channels={channels}
-        dock={<VoiceDock voice={voice} conversations={callTargets} onOpenConversation={openCallTarget} />}
+        dock={<VoiceDock voice={voice} conversations={callTargets} onOpenConversation={openCallTarget} toast={toast} />}
         onOpenTasks={(id) => openConversation(id, { tasks: true })}
         onOpenDirect={(userId) => openDirect(userId).catch((error) => toast(error.message, "error"))}
         onPin={togglePin}
@@ -775,7 +775,7 @@ function Messenger({ session, setSession }) {
       )}
       {voice.call && activeId && (
         <div className="mobile-dock">
-          <VoiceDock voice={voice} conversations={callTargets} onOpenConversation={openCallTarget} />
+          <VoiceDock voice={voice} conversations={callTargets} onOpenConversation={openCallTarget} toast={toast} />
         </div>
       )}
       <RingCard voice={voice} />
