@@ -14,7 +14,7 @@ export function Avatar({ src, name, size = 44, online = false, className = "", t
   return (
     <span className={`avatar ${className}`} style={{ "--size": `${size}px`, "--tile": `color-mix(in srgb, var(--accent) ${shade}%, #000)` }}>
       {src && !broken ? <img src={src} alt="" onError={() => setBroken(true)} /> : <span className="avatar-initials">{initials(name)}</span>}
-      {online && <i className="avatar-online" aria-label="online" />}
+      {online && <i className={`avatar-online ${typeof online === "string" ? `p-${online}` : ""}`} aria-label={typeof online === "string" ? online : "online"} />}
     </span>
   );
 }
@@ -70,12 +70,14 @@ export function PopMenu({ x, y, onClose, children, className = "" }) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const { width, height } = el.getBoundingClientRect();
+    // offsetWidth/Height ignoram a transformação da animação de abertura.
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
     const flipX = x + width > window.innerWidth - 8;
     const flipY = y + height > window.innerHeight - 8;
     setPos({
       left: Math.max(8, flipX ? x - width : x),
-      top: Math.max(8, flipY ? y - height : y),
+      top: Math.max(8, Math.min(flipY ? y - height : y, window.innerHeight - height - 8)),
       origin: `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`
     });
   }, [x, y]);

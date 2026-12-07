@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Check, CornerDownRight, ListChecks, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, Columns3, CornerDownRight, ListChecks, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { Avatar, Dialog, IconButton, Spinner } from "../ui/index.jsx";
 import { plainText } from "./Message.jsx";
@@ -83,6 +83,11 @@ export function TaskItem({ task, index = 0, meId, showWhere, onToggle, onCycle, 
               onCycle(task);
             }} title="Mudar situação">{STATUS_LABEL[task.status]}</button>
           )}
+          {task.checklist?.length > 0 && (
+            <span className={`check-progress ${task.checklist.every((item) => item.done) ? "full" : ""}`}>
+              <ListChecks size={12} /> {task.checklist.filter((item) => item.done).length}/{task.checklist.length}
+            </span>
+          )}
           {task.notes && <span title={task.notes}>· com notas</span>}
         </span>
       </div>
@@ -110,6 +115,7 @@ export default function TasksPanel({ token, me, entry, version, draft, onDraftUs
   const [tab, setTab] = useState("open");
   const [form, setForm] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [board, setBoard] = useState(false);
 
   async function load() {
     try {
@@ -175,6 +181,7 @@ export default function TasksPanel({ token, me, entry, version, draft, onDraftUs
       <header className="aside-header">
         <IconButton label="Fechar" onClick={onClose}><X size={20} /></IconButton>
         <h2>pendências</h2>
+        <button className="btn ghost small" onClick={() => setBoard(true)} title="Ver em quadro"><Columns3 size={15} /> quadro</button>
       </header>
       <div className="tasks-tabs" role="tablist">
         {[["open", "abertas"], ["mine", "minhas"], ["done", "concluídas"]].map(([id, label]) => (
@@ -233,6 +240,22 @@ export default function TasksPanel({ token, me, entry, version, draft, onDraftUs
           </section>
         ))}
       </div>
+      {board && tasks && (
+        <TaskBoard
+          tasks={tasks}
+          meId={me.id}
+          title={conversation.title}
+          onClose={() => setBoard(false)}
+          onMove={async (task, status) => {
+            setTasks((current) => current.map((item) => (item.id === task.id ? { ...item, status } : item)));
+            await api(`/api/tasks/${task.id}`, { token, method: "PATCH", json: { status } }).catch((error) => {
+              toast(error.message, "error");
+              load();
+            });
+          }}
+          onOpen={setEditing}
+        />
+      )}
       {editing && (
         <TaskDialog
           token={token}
@@ -328,10 +351,12 @@ function TaskForm({ token, conversationId, members, meId, initial, onCancel, onS
 function TaskDialog({ token, task, members, meId, canDelete, onClose, onSaved, toast }) {
   const [value, setValue] = useState({ title: task.title, assigneeId: task.assignee?.id || "", dueDate: task.dueDate || "", notes: task.notes || "" });
   const [status, setStatus] = useState(task.status);
+  const [checklist, setChecklist] = useState(task.checklist || []);
+  const [newItem, setNewItem] = useState("");
 
   async function save() {
     try {
-      await api(`/api/tasks/${task.id}`, { token, method: "PATCH", json: { ...value, assigneeId: value.assigneeId || null, dueDate: value.dueDate || null, status } });
+      await api(`/api/tasks/${task.id}`, { token, method: "PATCH", json: { ...value, assigneeId: value.assigneeId || null, dueDate: value.dueDate || null, status, checklist } });
       onSaved();
     } catch (error) {
       toast(error.message, "error");
@@ -362,8 +387,132 @@ function TaskDialog({ token, task, members, meId, canDelete, onClose, onSaved, t
           ))}
         </div>
         <TaskFields value={value} onChange={setValue} members={members} meId={meId} />
+        <div className="checklist">
+          <span className="setting-label">checklist {checklist.length > 0 && `· ${checklist.filter((item) => item.done).length}/${checklist.length}`}</span>
+          {checklist.length > 0 && (
+            <div className="check-bar"><i style={{ width: `${(checklist.filter((item) => item.done).length / checklist.length) * 100}%` }} /></div>
+          )}
+          {checklist.map((item) => (
+            <div key={item.id} className={`check-item ${item.done ? "done" : ""}`}>
+              <button type="button" className={`checkbox ${item.done ? "on" : ""}`} onClick={() => setChecklist((current) => current.map((row) => (row.id === item.id ? { ...row, done: !row.done } : row)))}><Check size={14} /></button>
+              <span>{item.text}</span>
+              <IconButton label="Remover item" className="tiny" onClick={() => setChecklist((current) => current.filter((row) => row.id !== item.id))}><X size={14} /></IconButton>
+            </div>
+          ))}
+          <div className="check-add">
+            <Plus size={16} />
+            <input
+              value={newItem}
+              maxLength={200}
+              placeholder="Adicionar item"
+              onChange={(event) => setNewItem(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && newItem.trim()) {
+                  event.preventDefault();
+                  setChecklist((current) => [...current, { id: Math.random().toString(36).slice(2), text: newItem.trim(), done: false }]);
+                  setNewItem("");
+                }
+              }}
+            />
+          </div>
+        </div>
         <p className="hint">Criada por {task.createdBy === meId ? "você" : task.createdByName} em {new Date(task.createdAt).toLocaleDateString("pt-BR")}.</p>
       </div>
     </Dialog>
+  );
+}
+
+const COLUMNS = [["todo", "a fazer"], ["doing", "em andamento"], ["done", "concluída"]];
+
+function TaskBoard({ tasks, meId, title, onClose, onMove, onOpen }) {
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [dragging, setDragging] = useState(null);
+  const [over, setOver] = useState(null);
+  const list = onlyMine ? tasks.filter((task) => task.assignee?.id === meId) : tasks;
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  return (
+    <div className="board-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="board" role="dialog" aria-label="Quadro de pendências">
+        <header className="board-head">
+          <h2>{title || "pendências"}</h2>
+          <div className="segmented">
+            <button className={!onlyMine ? "on" : ""} onClick={() => setOnlyMine(false)}>todas</button>
+            <button className={onlyMine ? "on" : ""} onClick={() => setOnlyMine(true)}>minhas</button>
+          </div>
+          <IconButton label="Fechar" onClick={onClose}><X size={20} /></IconButton>
+        </header>
+        <div className="board-cols">
+          {COLUMNS.map(([status, label]) => {
+            const cards = list.filter((task) => task.status === status);
+            return (
+              <div
+                key={status}
+                className={`board-col ${over === status ? "over" : ""}`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setOver(status);
+                }}
+                onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget) && setOver(null)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setOver(null);
+                  if (dragging && dragging.status !== status) onMove(dragging, status);
+                  setDragging(null);
+                }}
+              >
+                <p className="board-col-title">{label} <em>{cards.length}</em></p>
+                {cards.map((task) => {
+                  const due = dueInfo(task.dueDate, task.status === "done");
+                  const index = COLUMNS.findIndex(([id]) => id === task.status);
+                  return (
+                    <article
+                      key={task.id}
+                      className={`board-card ${dragging?.id === task.id ? "dragging" : ""}`}
+                      draggable
+                      onDragStart={(event) => {
+                        setDragging(task);
+                        event.dataTransfer.effectAllowed = "move";
+                      }}
+                      onDragEnd={() => setDragging(null)}
+                      onClick={() => onOpen(task)}
+                    >
+                      <strong>{task.title}</strong>
+                      <div className="task-meta">
+                        {task.assignee && (
+                          <span className="who">
+                            <Avatar src={task.assignee.avatarUrl} name={task.assignee.displayName} size={18} tint={task.assignee.id} />
+                            {task.assignee.id === meId ? "você" : task.assignee.displayName.split(" ")[0]}
+                          </span>
+                        )}
+                        {due && <span className={`due ${due.tone}`}><CalendarDays size={12} /> {due.label}</span>}
+                        {task.checklist?.length > 0 && <span className="check-progress"><ListChecks size={12} /> {task.checklist.filter((item) => item.done).length}/{task.checklist.length}</span>}
+                      </div>
+                      {/* Toque: mover sem arrastar */}
+                      <div className="board-move">
+                        {index > 0 && <button onClick={(event) => { event.stopPropagation(); onMove(task, COLUMNS[index - 1][0]); }}>← {COLUMNS[index - 1][1]}</button>}
+                        {index < 2 && <button onClick={(event) => { event.stopPropagation(); onMove(task, COLUMNS[index + 1][0]); }}>{COLUMNS[index + 1][1]} →</button>}
+                      </div>
+                    </article>
+                  );
+                })}
+                {cards.length === 0 && <p className="board-empty">Arraste uma pendência para cá.</p>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
   );
 }

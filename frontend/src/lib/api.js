@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-export async function api(path, { token, method = "GET", body, json } = {}) {
-  const headers = {};
+export async function api(path, { token, method = "GET", body, json, headers: extra = {} } = {}) {
+  const headers = { ...extra };
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload = body;
   if (json !== undefined) {

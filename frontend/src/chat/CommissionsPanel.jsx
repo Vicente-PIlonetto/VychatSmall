@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Pencil, Plus, Trash2, Wallet, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileBarChart, Paperclip, Pencil, Plus, Printer, Target, Trash2, Wallet, X } from "lucide-react";
 import { api } from "../lib/api.js";
 import { Avatar, Dialog, IconButton, Spinner } from "../ui/index.jsx";
 import { todayKey } from "./TasksPanel.jsx";
@@ -33,6 +33,9 @@ export default function CommissionsPanel({ token, me, entry, version, onClose, t
   const [month, setMonth] = useState(todayKey().slice(0, 7));
   const [person, setPerson] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [goalEdit, setGoalEdit] = useState(null);
+  const [report, setReport] = useState(false);
+  const goalFor = (userId) => (month === "all" ? 0 : (data?.goals || []).find((goal) => goal.userId === userId && goal.month === month)?.amountCents || 0);
 
   async function load() {
     try {
@@ -96,6 +99,7 @@ export default function CommissionsPanel({ token, me, entry, version, onClose, t
       <header className="aside-header">
         <IconButton label="Fechar" onClick={onClose}><X size={20} /></IconButton>
         <h2>comissões</h2>
+        {data?.canEdit && inPeriod.length > 0 && <IconButton label="Relatório do período" onClick={() => setReport(true)}><FileBarChart size={19} /></IconButton>}
         {data?.canEdit && visible.length > 0 && <IconButton label="Exportar planilha (CSV)" onClick={exportCsv}><Download size={19} /></IconButton>}
       </header>
 
@@ -139,8 +143,20 @@ export default function CommissionsPanel({ token, me, entry, version, onClose, t
                     <span className="row-main">
                       <strong className="ellipsis">{user?.id === me.id ? "Você" : user?.displayName}</strong>
                       <small>{formatMoney(pending)} pendente · {formatMoney(paid)} pago</small>
+                      {goalFor(user?.id) > 0 && (
+                        <span className="goal">
+                          <span className="goal-bar"><i style={{ width: `${Math.min(100, ((pending + paid) / goalFor(user.id)) * 100)}%` }} /></span>
+                          <small>{Math.round(((pending + paid) / goalFor(user.id)) * 100)}% da meta de {formatMoney(goalFor(user.id))}</small>
+                        </span>
+                      )}
                     </span>
                     <span className="person-sum">{formatMoney(pending + paid)}</span>
+                    {data.canEdit && month !== "all" && (
+                      <span role="button" tabIndex={0} className="goal-edit" title="Definir meta do mês" onClick={(event) => {
+                        event.stopPropagation();
+                        setGoalEdit({ user, value: goalFor(user?.id) ? (goalFor(user.id) / 100).toFixed(2).replace(".", ",") : "" });
+                      }}><Target size={15} /></span>
+                    )}
                   </button>
                 ))}
               </section>
@@ -161,7 +177,14 @@ export default function CommissionsPanel({ token, me, entry, version, onClose, t
                   <small>{item.user?.id === me.id ? "Você" : item.user?.displayName} · {item.date.split("-").reverse().join("/")}</small>
                 </div>
                 <div className="commission-side">
-                  <span className="amount">{formatMoney(item.amountCents)}</span>
+                  <span className="amount">
+                    {item.receipt && (
+                      <a className="receipt-link" href={`${item.receipt.url}?token=${encodeURIComponent(token)}`} target="_blank" rel="noreferrer" title={`Comprovante: ${item.receipt.name}`} onClick={(event) => event.stopPropagation()}>
+                        <Paperclip size={13} />
+                      </a>
+                    )}
+                    {formatMoney(item.amountCents)}
+                  </span>
                   <button
                     className={`pay-chip ${item.status}`}
                     disabled={!data.canEdit}
@@ -178,7 +201,8 @@ export default function CommissionsPanel({ token, me, entry, version, onClose, t
                     amount: (item.amountCents / 100).toFixed(2).replace(".", ","),
                     description: item.description,
                     date: item.date,
-                    status: item.status
+                    status: item.status,
+                    receiptName: item.receipt?.name
                   })}><Pencil size={15} /></IconButton>
                 )}
               </div>
@@ -186,6 +210,38 @@ export default function CommissionsPanel({ token, me, entry, version, onClose, t
           </>
         )}
       </div>
+
+      {goalEdit && (
+        <Dialog title={`meta de ${goalEdit.user?.displayName.split(" ")[0]} · ${monthLabel(month)}`} onClose={() => setGoalEdit(null)} actions={<>
+          <button className="btn ghost" onClick={() => setGoalEdit(null)}>Cancelar</button>
+          <button className="btn primary" onClick={async () => {
+            const cents = parseMoney(goalEdit.value);
+            try {
+              await api(`/api/conversations/${conversation.id}/commission-goals`, { token, method: "PUT", json: { userId: goalEdit.user.id, month, amountCents: Number.isFinite(cents) ? cents : 0 } });
+              setGoalEdit(null);
+              load();
+            } catch (error) {
+              toast(error.message, "error");
+            }
+          }}>Salvar meta</button>
+        </>}>
+          <label className="field">
+            <span>Valor da meta (R$) — deixe vazio para remover</span>
+            <input autoFocus inputMode="decimal" value={goalEdit.value} onChange={(event) => setGoalEdit({ ...goalEdit, value: event.target.value })} placeholder="0,00" />
+          </label>
+        </Dialog>
+      )}
+
+      {report && (
+        <ReportDialog
+          title={conversation.title}
+          period={monthLabel(month)}
+          rows={perUser.map((row) => ({ ...row, goal: goalFor(row.user?.id) }))}
+          totals={totals}
+          entries={inPeriod}
+          onClose={() => setReport(false)}
+        />
+      )}
 
       {editing && (
         <CommissionDialog
@@ -209,6 +265,7 @@ export default function CommissionsPanel({ token, me, entry, version, onClose, t
 function CommissionDialog({ token, value, members, meId, conversationId, onClose, onSaved, toast }) {
   const [form, setForm] = useState(value);
   const [busy, setBusy] = useState(false);
+  const [receipt, setReceipt] = useState(null);
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
   const cents = parseMoney(form.amount);
 
@@ -219,8 +276,14 @@ function CommissionDialog({ token, value, members, meId, conversationId, onClose
     setBusy(true);
     const payload = { userId: form.userId, amountCents: cents, description: form.description, date: form.date, status: form.status };
     try {
-      if (form.id) await api(`/api/commissions/${form.id}`, { token, method: "PATCH", json: payload });
-      else await api(`/api/conversations/${conversationId}/commissions`, { token, method: "POST", json: payload });
+      let id = form.id;
+      if (id) await api(`/api/commissions/${id}`, { token, method: "PATCH", json: payload });
+      else id = (await api(`/api/conversations/${conversationId}/commissions`, { token, method: "POST", json: payload })).commission.id;
+      if (receipt) {
+        const body = new FormData();
+        body.append("receipt", receipt);
+        await api(`/api/commissions/${id}/receipt`, { token, method: "POST", body });
+      }
       onSaved();
     } catch (error) {
       toast(error.message, "error");
@@ -263,6 +326,10 @@ function CommissionDialog({ token, value, members, meId, conversationId, onClose
           <span>Descrição</span>
           <input maxLength={300} value={form.description} onChange={set("description")} placeholder="Ex.: venda do plano anual — cliente X" />
         </label>
+        <label className="field">
+          <span>Comprovante (imagem ou PDF){form.receiptName ? ` · atual: ${form.receiptName}` : ""}</span>
+          <input type="file" accept="image/*,application/pdf" onChange={(event) => setReceipt(event.target.files?.[0] || null)} />
+        </label>
         <div className="segmented">
           {[["pending", "pendente"], ["paid", "pago"]].map(([id, label]) => (
             <button key={id} type="button" className={form.status === id ? "on" : ""} onClick={() => setForm({ ...form, status: id })}>{label}</button>
@@ -276,5 +343,61 @@ function CommissionDialog({ token, value, members, meId, conversationId, onClose
         </footer>
       </form>
     </Dialog>
+  );
+}
+
+function ReportDialog({ title, period, rows, totals, entries, onClose }) {
+  return (
+    <div className="report-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="report" id="commission-report">
+        <header className="report-head">
+          <div>
+            <h2>Relatório de comissões</h2>
+            <p>{title} · {period}</p>
+          </div>
+          <div className="report-actions no-print">
+            <button className="btn primary" onClick={() => window.print()}><Printer size={16} /> Imprimir / PDF</button>
+            <IconButton label="Fechar" onClick={onClose}><X size={20} /></IconButton>
+          </div>
+        </header>
+        <div className="report-totals">
+          <div><span>Total</span><strong>{formatMoney(totals.pending + totals.paid)}</strong></div>
+          <div><span>Pago</span><strong>{formatMoney(totals.paid)}</strong></div>
+          <div><span>Pendente</span><strong>{formatMoney(totals.pending)}</strong></div>
+          <div><span>Lançamentos</span><strong>{entries.length}</strong></div>
+        </div>
+        <table>
+          <thead><tr><th>Pessoa</th><th>Pago</th><th>Pendente</th><th>Total</th><th>Meta</th><th>%</th></tr></thead>
+          <tbody>
+            {rows.map(({ user, pending, paid, goal }) => (
+              <tr key={user?.id}>
+                <td>{user?.displayName}</td>
+                <td>{formatMoney(paid)}</td>
+                <td>{formatMoney(pending)}</td>
+                <td><strong>{formatMoney(pending + paid)}</strong></td>
+                <td>{goal ? formatMoney(goal) : "—"}</td>
+                <td>{goal ? `${Math.round(((pending + paid) / goal) * 100)}%` : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <h3>Lançamentos</h3>
+        <table>
+          <thead><tr><th>Data</th><th>Pessoa</th><th>Descrição</th><th>Situação</th><th>Valor</th></tr></thead>
+          <tbody>
+            {entries.slice().sort((a, b) => a.date.localeCompare(b.date)).map((item) => (
+              <tr key={item.id}>
+                <td>{item.date.split("-").reverse().join("/")}</td>
+                <td>{item.user?.displayName}</td>
+                <td>{item.description || "—"}</td>
+                <td>{item.status === "paid" ? "Pago" : "Pendente"}</td>
+                <td>{formatMoney(item.amountCents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="report-foot">Gerado pelo VyChat em {new Date().toLocaleString("pt-BR")}</p>
+      </section>
+    </div>
   );
 }

@@ -12,6 +12,9 @@ import { removeSubscription, saveSubscription, sendPush, vapidPublicKey } from "
 import { createTask, deleteTask, listMyTasks, listTasks, updateTask } from "../db/tasks.js";
 import { createChannel, deleteChannel, listChannels, renameChannel } from "../db/channels.js";
 import { STICKER_URL_RE, listStickers, removeSticker, saveSticker } from "../db/stickers.js";
+import { attachReceipt, canSeeReceipt, cancelScheduled, commissionRow, createPoll, listGoals, listScheduled, scheduleMessage, setGoal, setStatus, votePoll } from "../db/extras.js";
+import { acceptInvite, changeOwnPassword, checkInvite, logoutOtherDevices } from "../db/security.js";
+import { conversationLibrary, forwardMessage, listPinnedMessages, messagesAround, pinMessage, saveMentions, searchMessages } from "../db/work.js";
 import { createCommission, deleteCommission, listCommissions, updateCommission } from "../db/commissions.js";
 import {
   addGroupMembers,
@@ -26,6 +29,7 @@ import {
   findUserByUsername,
   getAttachment,
   getConversation,
+  getMessage,
   isMember,
   leaveGroup,
   listConversationsForUser,
@@ -82,6 +86,22 @@ const avatarUpload = multer({
 });
 
 const json = express.json();
+
+const receiptUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      const dir = path.join(config.uploadDir, "receipts");
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (_req, file, cb) => {
+      file.originalname = Buffer.from(file.originalname, "latin1").toString("utf8");
+      cb(null, `${Date.now()}-${uuid()}${path.extname(file.originalname)}`);
+    }
+  }),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => cb(null, /^(image\/|application\/pdf)/.test(file.mimetype))
+});
 
 const stickerUpload = multer({
   storage: multer.diskStorage({
@@ -153,6 +173,155 @@ export function apiRouter(io) {
     }
     res.setHeader("Cache-Control", "no-store");
     res.json({ version });
+  });
+
+  /* ── Senha e sessões ── */
+
+  // Desconecta os outros aparelhos da pessoa (mantém o socket deste, informado no cabeçalho).
+  async function dropOtherSockets(userId, keepSocketId) {
+    const sockets = await io.in(`user:${userId}`).fetchSockets();
+    sockets.forEach((item) => {
+      if (item.id !== keepSocketId) {
+        item.emit("session:revoked");
+        item.disconnect(true);
+      }
+    });
+  }
+
+  router.post("/me/password", authenticate, json, async (req, res) => {
+    const result = changeOwnPassword(req.user.id, req.body?.current, req.body?.next);
+    if (result.error) return res.status(400).json(result);
+    await dropOtherSockets(req.user.id, req.get("x-socket-id"));
+    res.json({ token: signToken(result.user), user: userPublic(result.user) });
+  });
+
+  router.post("/me/logout-others", authenticate, async (req, res) => {
+    const result = logoutOtherDevices(req.user.id);
+    await dropOtherSockets(req.user.id, req.get("x-socket-id"));
+    res.json({ token: signToken(result.user), user: userPublic(result.user) });
+  });
+
+  /* ── Convites (sem login) ── */
+
+  router.get("/invites/:token", (req, res) => {
+    const invite = checkInvite(req.params.token);
+    if (!invite) return res.status(404).json({ error: "Este convite não é mais válido. Peça um novo ao administrador." });
+    res.json({ ok: true, expiresAt: invite.expiresAt });
+  });
+
+  router.post("/invites/:token/accept", json, (req, res) => {
+    const result = acceptInvite(req.params.token, req.body || {});
+    if (result.error) return res.status(400).json(result);
+    io.emit("user:updated", userPublic(result.user));
+    res.status(201).json({ token: signToken(result.user), user: userPublic(result.user) });
+  });
+
+  /* ── Status / não perturbe ── */
+
+  router.patch("/me/status", authenticate, json, (req, res) => {
+    const result = setStatus(req.user.id, req.body || {});
+    if (result.error) return res.status(400).json(result);
+    notifyProfile(result.user);
+    res.json(result);
+  });
+
+  /* ── Enquetes ── */
+
+  router.post("/conversations/:id/polls", authenticate, json, (req, res) => {
+    const result = createPoll(req.params.id, req.user.id, req.body || {});
+    if (!result) return res.status(404).json({ error: "Conversa não encontrada." });
+    if (result.error) return res.status(400).json(result);
+    memberIdsOf(req.params.id).forEach((userId) => io.in(`user:${userId}`).socketsJoin(req.params.id));
+    io.to(req.params.id).emit("message:new", { ...result.message, clientId: req.body?.clientId || null });
+    res.status(201).json(result);
+  });
+
+  router.post("/messages/:id/vote", authenticate, json, (req, res) => {
+    const result = votePoll(req.params.id, req.user.id, req.body?.choices);
+    if (!result) return res.status(404).json({ error: "Enquete não encontrada." });
+    io.to(result.message.conversationId).emit("message:updated", result.message);
+    res.json(result);
+  });
+
+  /* ── Mensagens agendadas ── */
+
+  router.get("/conversations/:id/scheduled", authenticate, (req, res) => {
+    res.json({ scheduled: listScheduled(req.params.id, req.user.id) });
+  });
+
+  router.post("/conversations/:id/scheduled", authenticate, json, (req, res) => {
+    const result = scheduleMessage(req.params.id, req.user.id, req.body || {});
+    if (!result) return res.status(404).json({ error: "Conversa não encontrada." });
+    if (result.error) return res.status(400).json(result);
+    res.status(201).json(result);
+  });
+
+  router.delete("/scheduled/:id", authenticate, (req, res) => res.json(cancelScheduled(req.params.id, req.user.id)));
+
+  /* ── Comissões: metas e comprovantes ── */
+
+  router.put("/conversations/:id/commission-goals", authenticate, json, (req, res) => {
+    const result = setGoal(req.params.id, req.user.id, req.body || {});
+    if (!result) return res.status(403).json({ error: "Só admins do grupo definem metas." });
+    if (result.error) return res.status(400).json(result);
+    io.to(req.params.id).emit("commissions:changed", { conversationId: req.params.id });
+    res.json(result);
+  });
+
+  router.post("/commissions/:id/receipt", authenticate, receiptUpload.single("receipt"), (req, res) => {
+    if (!req.file) return res.status(400).json({ error: "Envie uma imagem ou PDF de até 15 MB." });
+    const result = attachReceipt(req.params.id, req.user.id, req.file);
+    if (!result) {
+      fs.rmSync(req.file.path, { force: true });
+      return res.status(403).json({ error: "Só admins do grupo anexam comprovantes." });
+    }
+    if (result.previous) fs.rmSync(result.previous, { force: true });
+    io.to(result.conversationId).emit("commissions:changed", { conversationId: result.conversationId });
+    res.json({ ok: true });
+  });
+
+  router.get("/commissions/:id/receipt", authenticate, (req, res) => {
+    const row = commissionRow(req.params.id);
+    if (!canSeeReceipt(row, req.user.id) || !row.receipt_path || !fs.existsSync(row.receipt_path)) {
+      return res.status(404).json({ error: "Comprovante não encontrado." });
+    }
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    if (/^image\/(png|jpe?g|webp|gif)$/.test(row.receipt_mime) && !req.query.download) {
+      res.type(row.receipt_mime);
+      return res.sendFile(path.resolve(row.receipt_path));
+    }
+    res.download(row.receipt_path, row.receipt_name);
+  });
+
+  /* ── Fixadas, biblioteca, busca e encaminhar ── */
+
+  router.post("/messages/:id/pin", authenticate, json, (req, res) => {
+    const result = pinMessage(req.params.id, req.user.id, req.body?.pinned !== false);
+    if (!result) return res.status(404).json({ error: "Mensagem não encontrada." });
+    if (result.error) return res.status(400).json(result);
+    syncConversation(io, result.conversationId);
+    res.json(result);
+  });
+
+  router.get("/conversations/:id/library", authenticate, (req, res) => {
+    const type = ["media", "docs", "links"].includes(req.query.type) ? req.query.type : "media";
+    const result = conversationLibrary(req.params.id, req.user.id, type, req.query.before || null);
+    if (!result) return res.status(404).json({ error: "Conversa não encontrada." });
+    res.json(result);
+  });
+
+  router.get("/search", authenticate, (req, res) => {
+    res.json({ results: searchMessages(req.user.id, req.query.q) });
+  });
+
+  router.post("/messages/:id/forward", authenticate, json, (req, res) => {
+    const created = forwardMessage(req.params.id, req.user.id, req.body?.conversationIds || [], config.uploadDir);
+    if (!created) return res.status(404).json({ error: "Essa mensagem não pode ser encaminhada." });
+    created.forEach((message) => {
+      memberIdsOf(message.conversationId).forEach((userId) => io.in(`user:${userId}`).socketsJoin(message.conversationId));
+      io.to(message.conversationId).emit("message:new", message);
+    });
+    res.json({ count: created.length });
   });
 
   /* ── Figurinhas ── */
@@ -249,11 +418,13 @@ export function apiRouter(io) {
   router.get("/conversations/:id", authenticate, (req, res) => {
     const conversation = getConversation(req.params.id, req.user.id);
     if (!conversation) return res.status(404).json({ error: "Conversa não encontrada." });
-    const page = listMessages(req.params.id, req.user.id, {
-      before: req.query.before || null,
-      limit: Math.min(Number(req.query.limit) || 60, 200)
-    });
-    res.json({ conversation, ...page });
+    const page = req.query.around
+      ? messagesAround(req.params.id, req.user.id, req.query.around) || { messages: [], hasMore: false }
+      : listMessages(req.params.id, req.user.id, {
+          before: req.query.before || null,
+          limit: Math.min(Number(req.query.limit) || 60, 200)
+        });
+    res.json({ conversation: { ...conversation, pinned: listPinnedMessages(req.params.id) }, ...page });
   });
 
   router.patch("/conversations/:id/pin", authenticate, json, (req, res) => {
@@ -410,7 +581,7 @@ export function apiRouter(io) {
   router.get("/conversations/:id/commissions", authenticate, (req, res) => {
     const result = listCommissions(req.params.id, req.user.id);
     if (!result) return res.status(404).json({ error: "Grupo não encontrado." });
-    res.json(result);
+    res.json({ ...result, goals: listGoals(req.params.id, req.user.id) });
   });
 
   router.post("/conversations/:id/commissions", authenticate, json, (req, res) => {
@@ -460,8 +631,19 @@ export function apiRouter(io) {
     });
     // Garante que todos os dispositivos dos membros estejam na sala (conversa direta nova).
     memberIdsOf(req.params.id).forEach((userId) => io.in(`user:${userId}`).socketsJoin(req.params.id));
-    io.to(req.params.id).emit("message:new", { ...message, clientId: req.body.clientId || null });
-    res.status(201).json({ message });
+    const mentioned = saveMentions(message);
+    const withMentions = mentioned.length ? getMessage(message.id) : message;
+    io.to(req.params.id).emit("message:new", { ...withMentions, clientId: req.body.clientId || null });
+    res.status(201).json({ message: withMentions });
+    if (mentioned.length) {
+      sendPush(mentioned, {
+        title: conversation.type === "group" ? conversation.title : req.user.display_name,
+        body: `${req.user.display_name} mencionou você: ${message.content.slice(0, 140)}`,
+        icon: "/icons/icon-192.png",
+        tag: `mention-${message.id}`,
+        conversationId: conversation.id
+      });
+    }
 
     const kind = message.attachments[0]?.kind;
     const body = (message.kind === "sticker" ? "Figurinha" : message.content.trim())

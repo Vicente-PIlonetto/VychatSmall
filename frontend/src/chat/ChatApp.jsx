@@ -154,6 +154,21 @@ function Messenger({ session, setSession }) {
     return data;
   }, [token]);
 
+  // Carrega a janela de mensagens em volta de uma mensagem antiga (busca, fixadas, respostas).
+  const loadAround = useCallback(async (conversationId, messageId) => {
+    const data = await api(`/api/conversations/${conversationId}?around=${encodeURIComponent(messageId)}`, { token });
+    if (!data.messages.some((message) => message.id === messageId)) return false;
+    setCache((current) => ({
+      ...current,
+      [conversationId]: {
+        conversation: data.conversation,
+        messages: [...data.messages, ...(current[conversationId]?.messages || []).filter((message) => message.pending)],
+        hasMore: data.hasMore
+      }
+    }));
+    return true;
+  }, [token]);
+
   const loadOlder = useCallback(async (id) => {
     const entry = cacheRef.current[id];
     const first = entry?.messages.find((message) => !message.pending);
@@ -190,6 +205,10 @@ function Messenger({ session, setSession }) {
       if (/Token|Usuário/.test(error.message)) setSession(null);
     });
 
+    next.on("session:revoked", () => {
+      next.disconnect();
+      setSession(null);
+    });
     next.on("presence:list", (ids) => setOnline(new Set(ids)));
     next.on("presence", ({ userId, online: isOnline, lastSeenAt }) => {
       setOnline((current) => {
@@ -246,7 +265,8 @@ function Messenger({ session, setSession }) {
       if (!mine) {
         clearTyping(message.conversationId, message.senderId);
         const visible = document.visibilityState === "visible" && document.hasFocus();
-        if (message.kind !== "system") playSound(message.kind === "task" ? "task" : isActive && visible ? "active" : "message");
+        const dnd = (usersByIdRef.current.get(me.id) || me).status === "dnd";
+        if (message.kind !== "system" && !dnd) playSound(message.kind === "task" ? "task" : isActive && visible ? "active" : "message");
         if (isActive && visible) next.emit("conversation:read", { conversationId: message.conversationId });
         else {
           next.emit("conversation:delivered", { conversationId: message.conversationId });
@@ -361,6 +381,7 @@ function Messenger({ session, setSession }) {
   }
 
   function notify(message) {
+    if ((usersByIdRef.current.get(me.id) || me).status === "dnd") return;
     // Com push ativo o servidor já avisa; aqui só cobre quem não ativou o push.
     if (pushOnRef.current) return;
     if (document.visibilityState === "visible" && document.hasFocus()) return;
@@ -374,6 +395,7 @@ function Messenger({ session, setSession }) {
       conversationId: message.conversationId
     }).catch(() => {});
   }
+  const usersByIdRef = useRef(new Map());
   const conversationsRef = useRef(conversations);
   conversationsRef.current = conversations;
 
@@ -570,6 +592,14 @@ function Messenger({ session, setSession }) {
   const active = activeId ? cache[activeId] : null;
   const activeSummary = conversations.find((conversation) => conversation.id === activeId);
   const usersById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users]);
+  usersByIdRef.current = usersById;
+  // Presença: em chamada > status escolhido > online.
+  const presenceOf = useCallback((userId) => {
+    if (!online.has(userId)) return null;
+    const inCall = Object.values(voice.rooms).some((room) => room.participants.some((participant) => participant.user.id === userId));
+    if (inCall) return "call";
+    return usersById.get(userId)?.status || "available";
+  }, [online, voice.rooms, usersById]);
 
   if (!ready) {
     return (
@@ -601,8 +631,14 @@ function Messenger({ session, setSession }) {
           setSettingsOpen(true);
         }}
         onOpen={(id) => openConversation(id)}
+        onOpenMessage={(conversationId, messageId) => {
+          openConversation(conversationId);
+          setTimeout(() => setHighlight(messageId), 350);
+        }}
         tasksVersion={tasksVersion}
         voiceRooms={voice.rooms}
+        presenceOf={presenceOf}
+        meStatus={usersById.get(me.id) || me}
         voice={voice}
         channels={channels}
         dock={<VoiceDock voice={voice} conversations={callTargets} onOpenConversation={openCallTarget} />}
@@ -643,7 +679,10 @@ function Messenger({ session, setSession }) {
           }}
           onPin={() => activeSummary && togglePin(activeSummary)}
           voice={voice}
+          presenceOf={presenceOf}
           onLoadOlder={() => loadOlder(activeId)}
+          onLoadAround={(messageId) => loadAround(activeId, messageId)}
+          conversations={conversations}
           onSend={(payload) => sendMessage(activeId, payload)}
           onRetry={retryMessage}
           onDiscard={discardMessage}
@@ -694,6 +733,7 @@ function Messenger({ session, setSession }) {
           })}
           onJump={(messageId) => setHighlight(messageId)}
           onOpenTasks={() => openAside("tasks")}
+          presenceOf={presenceOf}
           onOpenCommissions={() => openAside("commissions")}
           summary={activeSummary}
           onOpenDirect={(userId) => openDirect(userId).catch((error) => toast(error.message, "error"))}
@@ -711,6 +751,8 @@ function Messenger({ session, setSession }) {
           me={me}
           onClose={() => closeLayer(() => setSettingsOpen(false))}
           onProfileSaved={(user) => setSession({ token, user })}
+          socket={socket}
+          onSession={(data) => setSession({ token: data.token, user: data.user })}
           onPushChange={(on) => { pushOnRef.current = on; }}
           onLogout={async () => {
             await disablePush(token).catch(() => {});

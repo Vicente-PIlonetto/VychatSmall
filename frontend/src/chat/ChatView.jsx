@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Smile,
+  Forward,
   Sticker as StickerIcon,
   Wallet,
   Pencil,
@@ -26,11 +27,13 @@ import {
 import { api, fileUrl } from "../lib/api.js";
 import { dayLabel, DELETE_FOR_ALL_WINDOW_MS, EDIT_WINDOW_MS, formatTime, lastSeenLabel, sameDay } from "../lib/format.js";
 import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
+import { Check } from "lucide-react";
 import { Logo } from "./Login.jsx";
 import Message, { receiptFor } from "./Message.jsx";
 import EmojiPicker from "../ui/EmojiPicker.jsx";
 import ZoomImage from "../ui/ZoomImage.jsx";
 import { createSticker, saveSticker } from "../lib/sticker.js";
+import { statusLine } from "../lib/status.js";
 import Composer from "./Composer.jsx";
 import { CallButton } from "./Voice.jsx";
 
@@ -68,6 +71,7 @@ export default function ChatView(props) {
   const [showJump, setShowJump] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [flashId, setFlashId] = useState(null);
+  const [forwarding, setForwarding] = useState(null);
   const isGroup = conversation.type === "group";
   const peer = conversation.peer;
   const amAdmin = conversation.myRole === "admin";
@@ -133,16 +137,34 @@ export default function ChatView(props) {
     }
   }
 
-  const jumpTo = useCallback((messageId) => {
-    const target = listRef.current?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
-    if (!target) {
-      toast("Essa mensagem é antiga demais para aparecer aqui.");
-      return;
-    }
+  const pendingJump = useRef(null);
+  const flash = useCallback((target, messageId) => {
     target.scrollIntoView({ behavior: "smooth", block: "center" });
     setFlashId(messageId);
     setTimeout(() => setFlashId(null), 1600);
-  }, [toast]);
+  }, []);
+
+  const jumpTo = useCallback((messageId) => {
+    const target = listRef.current?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
+    if (target) return flash(target, messageId);
+    // Mensagem fora do que está carregado: busca a janela em volta dela.
+    props.onLoadAround(messageId)
+      .then((found) => {
+        if (found) pendingJump.current = messageId;
+        else toast("Essa mensagem não está mais disponível.");
+      })
+      .catch(() => toast("Não foi possível abrir essa mensagem.", "error"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flash, toast]);
+
+  useEffect(() => {
+    const id = pendingJump.current;
+    if (!id) return;
+    const target = listRef.current?.querySelector(`[data-message-id="${CSS.escape(id)}"]`);
+    if (!target) return;
+    pendingJump.current = null;
+    requestAnimationFrame(() => flash(target, id));
+  }, [messages, flash]);
 
   useEffect(() => {
     if (!highlight) return;
@@ -151,6 +173,16 @@ export default function ChatView(props) {
   }, [highlight, jumpTo, onHighlightDone]);
 
   /* ── Ações de mensagem ── */
+
+  async function pinMessage(message, pinned) {
+    setMenu(null);
+    try {
+      await api(`/api/messages/${message.id}/pin`, { token, method: "POST", json: { pinned } });
+      toast(pinned ? "Mensagem fixada." : "Mensagem desafixada.");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
 
   async function react(message, emoji) {
     setMenu(null);
@@ -197,7 +229,7 @@ export default function ChatView(props) {
 
   const canEdit = (message) => message.senderId === me.id && message.kind === "text" && !message.sticker && !message.deletedAt && message.content
     && Date.now() - Date.parse(message.createdAt) < EDIT_WINDOW_MS;
-  const canDeleteForAll = (message) => !message.deletedAt && (message.kind === "text" || message.kind === "sticker")
+  const canDeleteForAll = (message) => !message.deletedAt && ["text", "sticker", "poll"].includes(message.kind)
     && ((message.senderId === me.id && Date.now() - Date.parse(message.createdAt) < DELETE_FOR_ALL_WINDOW_MS) || (isGroup && amAdmin));
 
   function editLast() {
@@ -219,7 +251,11 @@ export default function ChatView(props) {
   } else if (isGroup) {
     subtitle = [...conversation.members.filter((member) => member.id !== me.id).map((member) => member.displayName.split(" ")[0]), "Você"].join(", ");
   } else if (peer) {
-    subtitle = online.has(peer.id) ? "online" : lastSeenLabel(usersById.get(peer.id)?.lastSeenAt || peer.lastSeenAt);
+    const fresh = usersById.get(peer.id) || peer;
+    const presence = props.presenceOf?.(peer.id);
+    subtitle = online.has(peer.id)
+      ? presence === "call" ? "em chamada" : statusLine(fresh, true)
+      : [lastSeenLabel(fresh.lastSeenAt || peer.lastSeenAt), fresh.statusText].filter(Boolean).join(" · ");
   }
 
   /* ── Lista com separadores ── */
@@ -301,6 +337,16 @@ export default function ChatView(props) {
         </div>
       </header>
 
+      {conversation.pinned?.length > 0 && (
+        <PinnedBar
+          pinned={conversation.pinned}
+          meId={me.id}
+          canUnpin={!isGroup || amAdmin}
+          onJump={jumpTo}
+          onUnpin={(message) => pinMessage(message, false)}
+        />
+      )}
+
       <div className="messages" ref={listRef} onScroll={onScroll}>
         <div className="messages-inner">
           {hasMore ? (
@@ -338,6 +384,7 @@ export default function ChatView(props) {
                 onRetry={props.onRetry}
                 onOpenTask={props.onTasks}
                 onJoinCall={() => props.voice.join(conversation.id)}
+                toast={toast}
                 callActive={Boolean(props.voice.rooms[conversation.id])}
                 onDiscard={props.onDiscard}
               />
@@ -379,6 +426,7 @@ export default function ChatView(props) {
           props.onSend(payload);
         }}
         onEdit={saveEdit}
+        members={isGroup ? conversation.members.filter((member) => member.id !== me.id && !member.deletedAt) : []}
         onEditLast={editLast}
         toast={toast}
       />
@@ -409,6 +457,17 @@ export default function ChatView(props) {
                 }}>Copiar</MenuItem>
               )}
               {canEdit(menu.message) && <MenuItem icon={<Pencil size={17} />} onClick={() => startEdit(menu.message)}>Editar</MenuItem>}
+              {!menu.message.deletedAt && (menu.message.kind === "text" || menu.message.kind === "sticker") && !menu.message.pending && (
+                <MenuItem icon={<Forward size={17} />} onClick={() => { setForwarding(menu.message); setMenu(null); }}>Encaminhar</MenuItem>
+              )}
+              {!menu.message.deletedAt && (!isGroup || amAdmin) && !menu.message.pending && (() => {
+                const pinned = conversation.pinned?.some((item) => item.id === menu.message.id);
+                return (
+                  <MenuItem icon={pinned ? <PinOff size={17} /> : <Pin size={17} />} onClick={() => pinMessage(menu.message, !pinned)}>
+                    {pinned ? "Desafixar" : "Fixar no topo"}
+                  </MenuItem>
+                );
+              })()}
               {menu.message.kind === "sticker" && !menu.message.deletedAt && (
                 <MenuItem icon={<StickerIcon size={17} />} onClick={() => {
                   const url = menu.message.content;
@@ -471,6 +530,17 @@ export default function ChatView(props) {
         </Dialog>
       )}
 
+      {forwarding && (
+        <ForwardDialog
+          token={token}
+          message={forwarding}
+          conversations={props.conversations || []}
+          currentId={conversation.id}
+          onClose={() => setForwarding(null)}
+          toast={toast}
+        />
+      )}
+
       {viewer != null && viewer >= 0 && mediaList[viewer] && (
         <MediaViewer
           items={mediaList}
@@ -529,5 +599,78 @@ function MediaViewer({ items, index, token, meId, onIndex, onClose, onReply }) {
       </div>
       {message.content && <p className="viewer-caption">{message.content}</p>}
     </div>
+  );
+}
+
+function PinnedBar({ pinned, meId, canUnpin, onJump, onUnpin }) {
+  const [index, setIndex] = useState(0);
+  const current = pinned[Math.min(index, pinned.length - 1)];
+  const text = current.kind === "sticker" ? "Figurinha" : current.content || (current.attachments?.[0]?.originalName ?? "Anexo");
+  return (
+    <div className="pinned-bar">
+      <button className="pinned-main" onClick={() => {
+        onJump(current.id);
+        setIndex((index + 1) % pinned.length);
+      }} title="Ir para a mensagem fixada">
+        <span className="pinned-dots">{pinned.map((item, itemIndex) => <i key={item.id} className={itemIndex === index % pinned.length ? "on" : ""} />)}</span>
+        <Pin size={15} />
+        <span className="pinned-text">
+          <small>{pinned.length > 1 ? `Fixada ${index % pinned.length + 1} de ${pinned.length}` : "Mensagem fixada"} · {current.senderId === meId ? "você" : current.senderName.split(" ")[0]}</small>
+          <span className="ellipsis">{text}</span>
+        </span>
+      </button>
+      {canUnpin && <IconButton label="Desafixar" className="tiny" onClick={() => onUnpin(current)}><X size={15} /></IconButton>}
+    </div>
+  );
+}
+
+function ForwardDialog({ token, message, conversations, currentId, onClose, toast }) {
+  const [selected, setSelected] = useState([]);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const list = conversations
+    .filter((item) => item.type !== "channel" && `${item.title || ""}`.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => (a.id === currentId ? 1 : 0) - (b.id === currentId ? 1 : 0) || (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+
+  async function send() {
+    setBusy(true);
+    try {
+      const { count } = await api(`/api/messages/${message.id}/forward`, { token, method: "POST", json: { conversationIds: selected } });
+      toast(count === 1 ? "Mensagem encaminhada." : `Encaminhada para ${count} conversas.`);
+      onClose();
+    } catch (error) {
+      toast(error.message, "error");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Encaminhar para…" onClose={onClose} className="wide" actions={<>
+      <button className="btn ghost" onClick={onClose}>Cancelar</button>
+      <button className="btn primary" disabled={!selected.length || busy} onClick={send}>
+        {busy ? <Spinner /> : <><Forward size={16} /> Encaminhar{selected.length > 1 ? ` (${selected.length})` : ""}</>}
+      </button>
+    </>}>
+      <label className="search-field">
+        <Search size={17} />
+        <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar conversa" />
+      </label>
+      <div className="dialog-list">
+        {list.map((item) => {
+          const on = selected.includes(item.id);
+          return (
+            <button
+              key={item.id}
+              className={`contact-row ${on ? "selected" : ""}`}
+              onClick={() => setSelected((current) => (on ? current.filter((id) => id !== item.id) : current.length >= 10 ? current : [...current, item.id]))}
+            >
+              <Avatar src={item.avatarUrl} name={item.title} size={40} tint={item.id} />
+              <span className="row-main"><strong className="ellipsis">{item.title || "Grupo"}</strong><small>{item.type === "group" ? "grupo" : "conversa"}</small></span>
+              <span className={`checkbox ${on ? "on" : ""}`}><Check size={14} /></span>
+            </button>
+          );
+        })}
+      </div>
+    </Dialog>
   );
 }

@@ -5,6 +5,7 @@ import "./styles.css";
 import { applyPrefs, getPrefs, setPrefs } from "./lib/prefs.js";
 import ChatApp from "./chat/ChatApp.jsx";
 import AdminApp from "./admin/AdminApp.jsx";
+import InviteSignup from "./chat/InviteSignup.jsx";
 
 if ("serviceWorker" in navigator) {
   let refreshing = false;
@@ -34,5 +35,8 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
-const isAdmin = window.location.pathname.startsWith("/admin");
-createRoot(document.getElementById("root")).render(isAdmin ? <AdminApp /> : <ChatApp />);
+const path = window.location.pathname;
+const invite = path.match(/^\/convite\/([\w-]+)/);
+createRoot(document.getElementById("root")).render(
+  invite ? <InviteSignup token={invite[1]} /> : path.startsWith("/admin") ? <AdminApp /> : <ChatApp />
+);

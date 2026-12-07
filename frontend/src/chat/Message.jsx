@@ -5,6 +5,7 @@ import {
   Check,
   CheckCheck,
   ListChecks,
+  Forward,
   MoreHorizontal,
   PhoneCall,
   Reply,
@@ -19,6 +20,7 @@ import {
   Video
 } from "lucide-react";
 import { fileUrl } from "../lib/api.js";
+import { PollCard } from "./Extras.jsx";
 import { fileSize, formatDuration, formatTime, nameColor } from "../lib/format.js";
 
 
@@ -39,11 +41,21 @@ function formatMarks(text, keyBase) {
   });
 }
 
-export function RichText({ text }) {
+function withMentions(text, mentions, meId, keyBase) {
+  if (!mentions?.length) return formatMarks(text, keyBase);
+  const byName = new Map(mentions.map((user) => [user.username.toLowerCase(), user]));
+  return text.split(/(@[\w.-]{2,40})/g).map((part, index) => {
+    const user = part.startsWith("@") && byName.get(part.slice(1).toLowerCase());
+    if (!user) return <React.Fragment key={`${keyBase}-${index}`}>{formatMarks(part, `${keyBase}-${index}`)}</React.Fragment>;
+    return <span key={`${keyBase}-${index}`} className={`mention ${user.id === meId ? "me" : ""}`}>@{user.displayName}</span>;
+  });
+}
+
+export function RichText({ text, mentions, meId }) {
   return text.split(URL_RE).map((part, index) => (
     index % 2 === 1
       ? <a key={index} href={part} target="_blank" rel="noreferrer noopener">{part}</a>
-      : <React.Fragment key={index}>{formatMarks(part, index)}</React.Fragment>
+      : <React.Fragment key={index}>{withMentions(part, mentions, meId, index)}</React.Fragment>
   ));
 }
 
@@ -75,7 +87,7 @@ function ReceiptIcon({ status }) {
   return <Check size={16} className="tick" aria-label="Enviada" />;
 }
 
-function Message({ onOpenTask, onJoinCall, callActive, message, animate, mine, meId, group, continued, status, token, highlighted, onMenu, onReact, onReply, onJump, onOpenMedia, onRetry, onDiscard, usersById }) {
+function Message({ toast, onOpenTask, onJoinCall, callActive, message, animate, mine, meId, group, continued, status, token, highlighted, onMenu, onReact, onReply, onJump, onOpenMedia, onRetry, onDiscard, usersById }) {
   const [pressTimer, setPressTimer] = useState(null);
   const swipe = useRef({ x: 0, y: 0, dx: 0, active: false });
   const [dx, setDx] = useState(0);
@@ -168,12 +180,15 @@ function Message({ onOpenTask, onJoinCall, callActive, message, animate, mine, m
       <div className="swipe-hint" style={{ opacity: dx / 60 }} aria-hidden="true">↩</div>
       <div className="reaction-line">
         <div className="bubble-wrap">
-          <div className={`bubble ${isSticker ? "sticker-bubble" : ""} ${big ? "emoji-big" : ""} ${mediaOnly ? "media-only" : ""} ${hasMedia ? "has-media" : ""} ${deleted ? "deleted" : ""}`} style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
+          <div className={`bubble ${message.poll ? "poll-bubble" : ""} ${message.mentions?.some((user) => user.id === meId) ? "mentions-me" : ""} ${isSticker ? "sticker-bubble" : ""} ${big ? "emoji-big" : ""} ${mediaOnly ? "media-only" : ""} ${hasMedia ? "has-media" : ""} ${deleted ? "deleted" : ""}`} style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
             {group && !mine && !continued && (
               <span className="sender" style={{ color: nameColor(message.senderId) }}>{message.senderName}</span>
             )}
+            {message.forwarded && !deleted && <span className="forwarded"><Forward size={13} /> Encaminhada</span>}
             {!deleted && message.replyTo && <Quote reply={message.replyTo} meId={meId} token={token} onJump={onJump} />}
-            {isSticker ? (
+            {message.poll && !deleted ? (
+              <PollCard message={message} meId={meId} token={token} usersById={usersById} toast={toast} />
+            ) : isSticker ? (
               <img className="sticker-img" src={message.content} alt="Figurinha" draggable={false} />
             ) : deleted ? (
               <p className="text deleted-text"><Ban size={15} /> {mine ? "Você apagou esta mensagem" : "Esta mensagem foi apagada"}</p>
@@ -182,7 +197,7 @@ function Message({ onOpenTask, onJoinCall, callActive, message, animate, mine, m
                 {message.attachments?.length > 0 && (
                   <Attachments files={message.attachments} token={token} progress={message.progress} pending={message.pending} onOpenMedia={onOpenMedia} message={message} />
                 )}
-                {message.content && <p className="text"><RichText text={message.content} /></p>}
+                {message.content && <p className="text"><RichText text={message.content} mentions={message.mentions} meId={meId} /></p>}
               </>
             )}
             <span className={`meta ${mediaOnly ? "on-media" : ""}`}>

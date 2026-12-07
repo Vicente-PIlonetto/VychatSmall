@@ -29,6 +29,7 @@ function roomState(conversationId) {
       muted: item.muted,
       deafened: item.deafened,
       sharing: item.sharing,
+      camera: item.camera,
       joinedAt: item.joinedAt
     }))
   };
@@ -111,6 +112,7 @@ export function attachVoice(io, socket) {
       muted: false,
       deafened: false,
       sharing: false,
+      camera: false,
       joinedAt: Date.now()
     });
     socketRoom.set(socket.id, conversationId);
@@ -148,7 +150,7 @@ export function attachVoice(io, socket) {
     const conversationId = socketRoom.get(socket.id);
     const participant = conversationId && rooms.get(conversationId)?.participants.get(socket.id);
     if (!participant) return;
-    ["muted", "deafened", "sharing"].forEach((key) => {
+    ["muted", "deafened", "sharing", "camera"].forEach((key) => {
       if (typeof patch[key] === "boolean") participant[key] = patch[key];
     });
     broadcastState(io, conversationId);

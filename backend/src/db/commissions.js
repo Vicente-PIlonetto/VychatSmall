@@ -40,7 +40,8 @@ function rowPublic(row) {
     status: row.status,
     paidAt: row.paid_at,
     createdBy: row.created_by,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    receipt: row.receipt_path ? { name: row.receipt_name, mimeType: row.receipt_mime, url: `/api/commissions/${row.id}/receipt` } : null
   };
 }
 

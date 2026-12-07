@@ -426,9 +426,54 @@ function InstallSection() {
   );
 }
 
-function Account({ me, onLogout }) {
+function Account({ token, me, socket, onLogout, onSession, toast }) {
+  const [form, setForm] = useState({ current: "", next: "", confirm: "" });
+  const [busy, setBusy] = useState(false);
+
+  async function changePassword(event) {
+    event.preventDefault();
+    if (form.next.length < 6) return toast("A nova senha precisa ter pelo menos 6 caracteres.", "error");
+    if (form.next !== form.confirm) return toast("A confirmação não bate com a nova senha.", "error");
+    setBusy(true);
+    try {
+      const data = await api("/api/me/password", { token, method: "POST", json: { current: form.current, next: form.next }, headers: { "X-Socket-Id": socket?.id || "" } });
+      onSession(data);
+      setForm({ current: "", next: "", confirm: "" });
+      toast("Senha alterada. Os outros aparelhos foram desconectados.");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+    setBusy(false);
+  }
+
+  async function logoutOthers() {
+    try {
+      const data = await api("/api/me/logout-others", { token, method: "POST", headers: { "X-Socket-Id": socket?.id || "" } });
+      onSession(data);
+      toast("Pronto: só este aparelho continua conectado.");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
   return (
     <section className="settings-section">
+      <form className="setting-group" onSubmit={changePassword}>
+        <span className="setting-label">trocar senha</span>
+        <label className="field"><span>Senha atual</span><input type="password" autoComplete="current-password" value={form.current} onChange={(event) => setForm({ ...form, current: event.target.value })} /></label>
+        <div className="form-row">
+          <label className="field"><span>Nova senha</span><input type="password" autoComplete="new-password" value={form.next} onChange={(event) => setForm({ ...form, next: event.target.value })} /></label>
+          <label className="field"><span>Confirmar</span><input type="password" autoComplete="new-password" value={form.confirm} onChange={(event) => setForm({ ...form, confirm: event.target.value })} /></label>
+        </div>
+        <button className="btn primary" disabled={busy || !form.current || !form.next}>{busy ? <Spinner /> : "Salvar nova senha"}</button>
+      </form>
+      <div className="setting-row">
+        <span>
+          <strong>Sair dos outros aparelhos</strong>
+          <small>Desconecta todos os navegadores e celulares onde você entrou, menos este.</small>
+        </span>
+        <button className="btn ghost" onClick={logoutOthers}>Desconectar</button>
+      </div>
       <div className="setting-row">
         <span>
           <strong>Sair</strong>
@@ -437,25 +482,6 @@ function Account({ me, onLogout }) {
         <button className="btn danger" onClick={onLogout}><LogOut size={16} /> Sair</button>
       </div>
     </section>
-  );
-}
-
-function SoundToggle() {
-  const [prefs, setPrefs] = usePrefs();
-  return (
-    <div className="setting-row">
-      <span>
-        <strong>Sons</strong>
-        <small>Toque curto ao chegar mensagem ou pendência enquanto o VyChat está aberto.</small>
-      </span>
-      <span className="row-actions">
-        <button className="btn ghost small" onClick={() => {
-          setPrefs({ sounds: true });
-          setTimeout(() => playSound("message"), 50);
-        }}>Ouvir</button>
-        <Toggle on={prefs.sounds} label="Sons" onChange={() => setPrefs({ sounds: !prefs.sounds })} />
-      </span>
-    </div>
   );
 }
 

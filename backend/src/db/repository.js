@@ -178,7 +178,7 @@ export function listConversationsForUser(userId) {
       (SELECT COUNT(*) FROM messages m
         WHERE m.conversation_id = c.id
           AND m.sender_id != @userId
-          AND m.kind IN ('text', 'task', 'sticker')
+          AND m.kind IN ('text', 'task', 'sticker', 'poll')
           AND m.deleted_at IS NULL
           AND m.created_at > COALESCE(cm.last_read_at, '')
           AND ${VISIBLE_TO_MEMBER}) AS unread
@@ -189,7 +189,7 @@ export function listConversationsForUser(userId) {
 
   return rows.map((row) => {
     const lastMessage = messageSummary(row.last_message_id);
-    if (lastMessage && lastMessage.senderId === userId && (lastMessage.kind === "text" || lastMessage.kind === "sticker")) {
+    if (lastMessage && lastMessage.senderId === userId && ["text", "sticker", "poll"].includes(lastMessage.kind)) {
       lastMessage.status = receiptStatus(row.id, userId, lastMessage.createdAt);
     }
     const peer = row.type === "direct"
@@ -211,7 +211,11 @@ export function listConversationsForUser(userId) {
       unread: row.unread,
       lastMessage,
       updatedAt: lastMessage?.createdAt || row.created_at,
-      tasks: taskCountsFor(row.id, userId)
+      tasks: taskCountsFor(row.id, userId),
+      mentions: row.unread ? db.prepare(`
+        SELECT COUNT(*) AS count FROM message_mentions mm JOIN messages m ON m.id = mm.message_id
+        WHERE mm.user_id = ? AND m.conversation_id = ? AND m.deleted_at IS NULL AND m.created_at > COALESCE((SELECT last_read_at FROM conversation_members WHERE conversation_id = ? AND user_id = ?), '')
+      `).get(userId, row.id, row.id, userId).count : 0
     };
   });
 }
@@ -617,7 +621,7 @@ export function deleteMessage({ messageId, userId, scope }) {
     return { scope: "me", messageId, conversationId: current.conversation_id };
   }
 
-  if (!["text", "sticker"].includes(current.kind) || current.deleted_at) return { error: "Essa mensagem não pode ser apagada para todos." };
+  if (!["text", "sticker", "poll"].includes(current.kind) || current.deleted_at) return { error: "Essa mensagem não pode ser apagada para todos." };
   const ownWithinWindow = current.sender_id === userId && Date.now() - Date.parse(current.created_at) <= DELETE_FOR_ALL_WINDOW_MS;
   if (!ownWithinWindow && !isGroupAdmin(current.conversation_id, userId)) {
     return { error: "Só é possível apagar para todos as suas mensagens enviadas nas últimas 48 horas." };

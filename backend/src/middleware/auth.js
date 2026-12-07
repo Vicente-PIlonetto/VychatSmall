@@ -3,7 +3,7 @@ import { config } from "../config.js";
 import { findUserById } from "../db/repository.js";
 
 export function signToken(user) {
-  return jwt.sign({ sub: user.id, role: user.role }, config.jwtSecret, { expiresIn: "7d" });
+  return jwt.sign({ sub: user.id, role: user.role, tv: user.token_version || 0 }, config.jwtSecret, { expiresIn: "7d" });
 }
 
 export function authenticate(req, res, next) {
@@ -14,6 +14,8 @@ export function authenticate(req, res, next) {
     const payload = jwt.verify(token, config.jwtSecret);
     const user = findUserById(payload.sub);
     if (!user || !user.active) return res.status(401).json({ error: "Usuário inválido." });
+    // Sessões antigas (senha trocada ou "sair dos outros aparelhos") deixam de valer.
+    if ((payload.tv || 0) !== (user.token_version || 0)) return res.status(401).json({ error: "Sessão encerrada. Entre de novo." });
     req.user = user;
     next();
   } catch {
@@ -33,6 +35,7 @@ export function socketAuth(socket, next) {
     const payload = jwt.verify(token, config.jwtSecret);
     const user = findUserById(payload.sub);
     if (!user || !user.active) return next(new Error("Usuário inválido."));
+    if ((payload.tv || 0) !== (user.token_version || 0)) return next(new Error("Token inválido."));
     socket.user = user;
     next();
   } catch {

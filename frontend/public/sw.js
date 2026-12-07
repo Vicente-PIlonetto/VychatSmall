@@ -1,4 +1,4 @@
-const CACHE_NAME = "vychat-v9";
+const CACHE_NAME = "vychat-v10";
 const APP_SHELL = ["/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -73,7 +73,7 @@ self.addEventListener("push", (event) => {
       renotify: true,
       icon: data.icon || "/icons/icon-192.png",
       badge: "/icons/badge-96.png",
-      data: { conversationId: data.conversationId, count },
+      data: { conversationId: data.conversationId, url: data.url, count },
       vibrate: [80, 40, 80]
     });
   })());
@@ -82,14 +82,16 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const conversationId = event.notification.data?.conversationId;
+  const targetUrl = event.notification.data?.url;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const client = windows.find((item) => new URL(item.url).origin === self.location.origin);
     if (client) {
       await client.focus();
-      client.postMessage({ type: "open-conversation", conversationId });
+      if (conversationId) client.postMessage({ type: "open-conversation", conversationId });
+      else if (targetUrl) client.navigate?.(targetUrl);
       return;
     }
-    await self.clients.openWindow(conversationId ? `/?c=${encodeURIComponent(conversationId)}` : "/");
+    await self.clients.openWindow(conversationId ? `/?c=${encodeURIComponent(conversationId)}` : targetUrl || "/");
   })());
 });

@@ -125,7 +125,12 @@ export function migrate() {
     ["conversation_members", "joined_at TEXT"],
     ["conversations", "description TEXT"],
     ["messages", "ref_id TEXT"],
-    ["conversations", "voice_only INTEGER NOT NULL DEFAULT 0"]
+    ["conversations", "voice_only INTEGER NOT NULL DEFAULT 0"],
+    ["messages", "forwarded INTEGER NOT NULL DEFAULT 0"],
+    ["users", "status TEXT NOT NULL DEFAULT 'available'"],
+    ["users", "status_text TEXT"],
+    ["users", "dnd_until TEXT"],
+    ["users", "token_version INTEGER NOT NULL DEFAULT 0"]
   ].forEach(([table, column]) => addColumn(table, column));
 
   db.exec(`
@@ -168,8 +173,54 @@ export function migrate() {
     CREATE INDEX IF NOT EXISTS idx_tasks_conversation ON tasks(conversation_id, status);
     CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id, status);
 
+    CREATE TABLE IF NOT EXISTS message_mentions (
+      message_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      PRIMARY KEY (message_id, user_id),
+      FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE,
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS pinned_messages (
+      conversation_id TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      pinned_by TEXT NOT NULL,
+      pinned_at TEXT NOT NULL,
+      PRIMARY KEY (conversation_id, message_id),
+      FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+      FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS poll_options (
+      message_id TEXT NOT NULL,
+      idx INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      PRIMARY KEY (message_id, idx),
+      FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS poll_votes (
+      message_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      idx INTEGER NOT NULL,
+      PRIMARY KEY (message_id, user_id, idx),
+      FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS scheduled_messages (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      content TEXT NOT NULL,
+      send_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+      FOREIGN KEY(sender_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at);
   `);
+
+  // Colunas de tabelas criadas no bloco acima.
+  addColumn("tasks", "checklist TEXT NOT NULL DEFAULT '[]'");
 
   // Datas antigas eram gravadas como "YYYY-MM-DD HH:MM:SS" (UTC sem fuso); padroniza para ISO 8601.
   const toIso = (table, column) => db.prepare(`
@@ -246,6 +297,7 @@ export function userPublic(row) {
       avatarUrl: row.avatar_url,
       about: row.about || "",
       lastSeenAt: row.last_seen_at || null,
+      ...effectiveStatus(row),
       role: row.role,
       active: Boolean(row.active),
       deletedAt: row.deleted_at,
@@ -253,11 +305,27 @@ export function userPublic(row) {
   };
 }
 
+/** Status com expiração: "não perturbe" com prazo volta a disponível sozinho. */
+export function effectiveStatus(row) {
+  const expired = row.dnd_until && row.dnd_until < new Date().toISOString();
+  const status = expired ? "available" : row.status || "available";
+  return { status, statusText: expired ? "" : row.status_text || "", dndUntil: expired ? null : row.dnd_until || null };
+}
+
 export function attachmentKind(mimeType = "") {
   if (mimeType.startsWith("image/")) return "image";
   if (mimeType.startsWith("video/")) return "video";
   if (mimeType.startsWith("audio/")) return "audio";
   return "file";
+}
+
+function pollPublic(messageId, settings) {
+  const options = db.prepare("SELECT idx, text FROM poll_options WHERE message_id = ? ORDER BY idx").all(messageId);
+  const votes = db.prepare("SELECT user_id, idx FROM poll_votes WHERE message_id = ?").all(messageId);
+  return {
+    multi: settings === "multi",
+    options: options.map((option) => ({ text: option.text, votes: votes.filter((vote) => vote.idx === option.idx).map((vote) => vote.user_id) }))
+  };
 }
 
 export function messagePublic(row) {
@@ -283,6 +351,11 @@ export function messagePublic(row) {
     senderName: row.sender_name,
     kind: row.kind || "text",
     refId: row.ref_id || null,
+    forwarded: Boolean(row.forwarded),
+    poll: row.kind === "poll" && !deleted ? pollPublic(row.id, row.ref_id) : null,
+    mentions: deleted ? [] : db.prepare(`
+      SELECT u.id, u.username, u.display_name FROM message_mentions mm JOIN users u ON u.id = mm.user_id WHERE mm.message_id = ?
+    `).all(row.id).map((user) => ({ id: user.id, username: user.username, displayName: user.display_name })),
     content: deleted ? "" : row.content,
     createdAt: row.created_at,
     editedAt: row.edited_at,

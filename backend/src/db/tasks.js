@@ -22,7 +22,14 @@ function taskPublic(row) {
     sourceMessageId: row.source_message_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    completedAt: row.completed_at
+    completedAt: row.completed_at,
+    checklist: (() => {
+      try {
+        return JSON.parse(row.checklist || "[]");
+      } catch {
+        return [];
+      }
+    })()
   };
 }
 
@@ -99,18 +106,21 @@ export function updateTask(taskId, userId, payload) {
     notes: payload.notes !== undefined ? String(payload.notes).slice(0, 2000) : current.notes,
     assignee_id: payload.assigneeId !== undefined ? payload.assigneeId || null : current.assignee_id,
     due_date: payload.dueDate !== undefined ? (DATE_RE.test(payload.dueDate || "") ? payload.dueDate : null) : current.due_date,
-    status: ["todo", "doing", "done"].includes(payload.status) ? payload.status : current.status
+    status: ["todo", "doing", "done"].includes(payload.status) ? payload.status : current.status,
+    checklist: Array.isArray(payload.checklist)
+      ? JSON.stringify(payload.checklist.slice(0, 50).map((item) => ({ id: String(item.id || Math.random()).slice(0, 40), text: String(item.text || "").slice(0, 200), done: Boolean(item.done) })).filter((item) => item.text))
+      : current.checklist
   };
   if (!validAssignee(current.conversation_id, next.assignee_id)) return { error: "O responsável precisa participar da conversa." };
   const at = nowIso();
   let event = null;
   db.transaction(() => {
     db.prepare(`
-      UPDATE tasks SET title = ?, notes = ?, assignee_id = ?, due_date = ?, status = ?, updated_at = ?,
+      UPDATE tasks SET title = ?, notes = ?, assignee_id = ?, due_date = ?, status = ?, checklist = ?, updated_at = ?,
         completed_at = CASE WHEN ? = 'done' AND status != 'done' THEN ? WHEN ? != 'done' THEN NULL ELSE completed_at END,
         completed_by = CASE WHEN ? = 'done' AND status != 'done' THEN ? WHEN ? != 'done' THEN NULL ELSE completed_by END
       WHERE id = ?
-    `).run(next.title, next.notes, next.assignee_id, next.due_date, next.status, at,
+    `).run(next.title, next.notes, next.assignee_id, next.due_date, next.status, next.checklist, at,
       next.status, at, next.status, next.status, userId, next.status, taskId);
     if (next.status === "done" && current.status !== "done") {
       event = taskEvent(current.conversation_id, userId, taskId, `concluiu “${next.title}”`);

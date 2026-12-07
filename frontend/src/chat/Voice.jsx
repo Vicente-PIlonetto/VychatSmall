@@ -11,6 +11,8 @@ import {
   PanelTopOpen,
   Phone,
   PhoneOff,
+  Video as VideoIcon,
+  VideoOff,
   Volume2
 } from "lucide-react";
 import { api } from "../lib/api.js";
@@ -137,7 +139,7 @@ export function useVoice({ socket, me, toast, conversations }) {
   }
 
   // Alguém começou a compartilhar: abre a janela da chamada.
-  const sharingCount = call?.peers.filter((peer) => peer.screen).length || 0;
+  const sharingCount = (call?.peers.filter((peer) => peer.screen || peer.camera).length || 0) + (call?.camera ? 1 : 0);
   useEffect(() => {
     if (sharingCount > 0) setStageOpen(true);
   }, [sharingCount]);
@@ -159,6 +161,16 @@ export function useVoice({ socket, me, toast, conversations }) {
     },
     toggleMute: () => sessionRef.current?.setMuted(!sessionRef.current.muted),
     toggleDeafen: () => sessionRef.current?.setDeafened(!sessionRef.current.deafened),
+    toggleCamera: async () => {
+      const session = sessionRef.current;
+      if (!session) return;
+      try {
+        if (session.cameraStream) session.stopCamera();
+        else await session.startCamera();
+      } catch (error) {
+        toast(error?.name === "NotAllowedError" ? "Permita o acesso à câmera." : "Câmera indisponível.", "error");
+      }
+    },
     toggleShare: async () => {
       const session = sessionRef.current;
       if (!session) return;
@@ -221,6 +233,9 @@ export function VoiceDock({ voice, conversations, onOpenConversation }) {
         </IconButton>
         <IconButton label={call.deafened ? "Voltar a ouvir" : "Silenciar todos (ensurdecer)"} className={call.deafened ? "off" : ""} onClick={voice.toggleDeafen}>
           {call.deafened ? <HeadphoneOff size={18} /> : <Headphones size={18} />}
+        </IconButton>
+        <IconButton label={call.camera ? "Desligar câmera" : "Ligar câmera"} className={call.camera ? "live" : ""} onClick={voice.toggleCamera}>
+          {call.camera ? <VideoIcon size={18} /> : <VideoOff size={18} />}
         </IconButton>
         {screenShareSupported() && (
           <IconButton label={call.sharing ? "Parar de compartilhar" : "Compartilhar tela"} className={call.sharing ? "live" : ""} onClick={voice.toggleShare}>
@@ -326,7 +341,12 @@ export function CallStage({ voice, conversations }) {
               onClick={() => hasScreen && setFocus(screenId)}
               title={hasScreen ? "Ver a tela" : participant.user.displayName}
             >
-              <Avatar src={participant.user.avatarUrl} name={participant.user.displayName} size={44} tint={participant.user.id} />
+              {(() => {
+                const cam = isMe ? call.localCamera : peer?.camera;
+                return cam
+                  ? <Video stream={cam} className={`tile-video ${isMe ? "mirror" : ""}`} />
+                  : <Avatar src={participant.user.avatarUrl} name={participant.user.displayName} size={44} tint={participant.user.id} />;
+              })()}
               <span className="ellipsis">{isMe ? "Você" : participant.user.displayName.split(" ")[0]}</span>
               <span className="tile-icons">
                 {participant.muted && <MicOff size={13} />}

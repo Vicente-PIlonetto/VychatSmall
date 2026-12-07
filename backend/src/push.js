@@ -45,6 +45,12 @@ export function removeSubscription(endpoint) {
 }
 
 export function sendPush(userIds, payload) {
+  // Quem está em "não perturbe" não recebe notificação.
+  userIds = userIds.filter((id) => {
+    const row = db.prepare("SELECT status, dnd_until FROM users WHERE id = ?").get(id);
+    if (!row || row.status !== "dnd") return true;
+    return Boolean(row.dnd_until && row.dnd_until < new Date().toISOString());
+  });
   if (!userIds.length) return;
   const rows = db.prepare(`SELECT * FROM push_subscriptions WHERE user_id IN (${userIds.map(() => "?").join(",")})`).all(...userIds);
   const body = JSON.stringify(payload);

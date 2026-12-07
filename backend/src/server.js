@@ -9,6 +9,9 @@ import { migrate } from "./db/database.js";
 import { apiRouter } from "./routes/api.js";
 import { adminApiRouter } from "./routes/admin.js";
 import { attachSocket } from "./socket/index.js";
+import { startReminders } from "./reminders.js";
+import { dueScheduled } from "./db/extras.js";
+import { memberIdsOf } from "./db/repository.js";
 
 migrate();
 
@@ -36,6 +39,16 @@ if (fs.existsSync(config.frontendDist)) {
 } else {
   app.get("*", (_req, res) => res.status(503).send("Frontend build não encontrado. Rode npm run build --prefix frontend."));
 }
+
+startReminders();
+
+// Mensagens agendadas: confere a cada 15 s.
+setInterval(() => {
+  dueScheduled().forEach((message) => {
+    memberIdsOf(message.conversationId).forEach((userId) => io.in(`user:${userId}`).socketsJoin(message.conversationId));
+    io.to(message.conversationId).emit("message:new", message);
+  });
+}, 15000);
 
 server.listen(config.port, config.host, () => {
   console.log(`VyChat Small rodando em http://${config.host}:${config.port}`);

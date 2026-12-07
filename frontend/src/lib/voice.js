@@ -17,6 +17,7 @@ export class VoiceSession {
     this.peers = new Map();
     this.localStream = null;
     this.screenStream = null;
+    this.cameraStream = null;
     this.muted = false;
     this.deafened = false;
     this.closed = false;
@@ -40,11 +41,14 @@ export class VoiceSession {
       deafened: this.deafened,
       sharing: Boolean(this.screenStream),
       localScreen: this.screenStream,
+      camera: Boolean(this.cameraStream),
+      localCamera: this.cameraStream,
       speaking: new Set(this.speaking),
       peers: [...this.peers.values()].map((peer) => ({
         socketId: peer.socketId,
         user: peer.user,
         screen: peer.screenStream,
+        camera: peer.cameraStream,
         state: peer.pc.connectionState
       }))
     };
@@ -85,6 +89,9 @@ export class VoiceSession {
       ignoreOffer: false,
       screenStreamId: null,
       screenStream: null,
+      cameraStreamId: null,
+      cameraStream: null,
+      cameraSenders: [],
       audio: new Audio(),
       screenAudio: null,
       screenSenders: []
@@ -95,6 +102,7 @@ export class VoiceSession {
 
     this.localStream?.getTracks().forEach((track) => pc.addTrack(track, this.localStream));
     if (this.screenStream) this.addScreenTo(peer);
+    if (this.cameraStream) this.addCameraTo(peer);
 
     pc.onnegotiationneeded = async () => {
       try {
@@ -114,7 +122,10 @@ export class VoiceSession {
     };
     pc.ontrack = ({ track, streams }) => {
       const stream = streams[0] || new MediaStream([track]);
-      if (stream.id === peer.screenStreamId || track.kind === "video") {
+      if (stream.id === peer.cameraStreamId) {
+        peer.cameraStream = stream;
+        track.onended = () => this.clearRemoteCamera(peer);
+      } else if (stream.id === peer.screenStreamId || track.kind === "video") {
         peer.screenStreamId = stream.id;
         peer.screenStream = stream;
         if (track.kind === "audio") {
@@ -135,6 +146,12 @@ export class VoiceSession {
     return peer;
   }
 
+  clearRemoteCamera(peer) {
+    peer.cameraStream = null;
+    peer.cameraStreamId = null;
+    this.emitChange();
+  }
+
   clearRemoteScreen(peer) {
     peer.screenStream = null;
     peer.screenStreamId = null;
@@ -147,6 +164,11 @@ export class VoiceSession {
     const peer = this.ensurePeer(from, user);
     const { pc } = peer;
     try {
+      if (data.cameraStream !== undefined) {
+        if (data.cameraStream) peer.cameraStreamId = data.cameraStream;
+        else this.clearRemoteCamera(peer);
+        return;
+      }
       if (data.screenStream !== undefined) {
         if (data.screenStream) peer.screenStreamId = data.screenStream;
         else this.clearRemoteScreen(peer);
@@ -221,6 +243,40 @@ export class VoiceSession {
     this.emitChange();
   }
 
+  addCameraTo(peer) {
+    this.send(peer.socketId, { cameraStream: this.cameraStream.id });
+    peer.cameraSenders = this.cameraStream.getTracks().map((track) => peer.pc.addTrack(track, this.cameraStream));
+  }
+
+  async startCamera() {
+    if (this.cameraStream) return;
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } }, audio: false });
+    this.cameraStream = stream;
+    stream.getVideoTracks()[0].onended = () => this.stopCamera();
+    this.peers.forEach((peer) => this.addCameraTo(peer));
+    this.socket.emit("voice:update", { camera: true });
+    this.emitChange();
+  }
+
+  stopCamera() {
+    if (!this.cameraStream) return;
+    this.peers.forEach((peer) => {
+      peer.cameraSenders.forEach((sender) => {
+        try {
+          peer.pc.removeTrack(sender);
+        } catch {
+          // conexão já fechada
+        }
+      });
+      peer.cameraSenders = [];
+      this.send(peer.socketId, { cameraStream: null });
+    });
+    this.cameraStream.getTracks().forEach((track) => track.stop());
+    this.cameraStream = null;
+    this.socket.emit("voice:update", { camera: false });
+    this.emitChange();
+  }
+
   stopShare() {
     if (!this.screenStream) return;
     this.peers.forEach((peer) => {
@@ -283,6 +339,7 @@ export class VoiceSession {
     [...this.peers.keys()].forEach((id) => this.removePeer(id));
     this.localStream?.getTracks().forEach((track) => track.stop());
     this.screenStream?.getTracks().forEach((track) => track.stop());
+    this.cameraStream?.getTracks().forEach((track) => track.stop());
     clearInterval(this.meterTimer);
     this.audioContext?.close?.();
   }

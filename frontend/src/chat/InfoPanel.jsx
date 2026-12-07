@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Wallet, LogOut, MessageSquare, Pencil, Search, ShieldCheck, Trash2, UserMinus, UserPlus, X } from "lucide-react";
+import { Check, ChevronDown, Download, FileText, Wallet, LogOut, MessageSquare, Pencil, Search, ShieldCheck, Trash2, UserMinus, UserPlus, X } from "lucide-react";
 import { api, fileUrl } from "../lib/api.js";
-import { formatTime, lastSeenLabel, listDate } from "../lib/format.js";
+import { fileSize, formatTime, lastSeenLabel, listDate } from "../lib/format.js";
 import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
 import { PhotoPicker } from "./Sidebar.jsx";
 import { plainText } from "./Message.jsx";
+import { statusLine } from "../lib/status.js";
 
 export default function InfoPanel({ mode, ...props }) {
   return (
@@ -66,7 +67,7 @@ function Highlight({ text, query }) {
   );
 }
 
-function DetailsPanel({ token, me, entry, online, usersById, summary, onClose, onOpenDirect, onLeft, onJump, onOpenTasks, onOpenCommissions, toast }) {
+function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf, onClose, onOpenDirect, onLeft, onJump, onOpenTasks, onOpenCommissions, toast }) {
   const { conversation, messages } = entry;
   const isGroup = conversation.type === "group";
   const amAdmin = conversation.myRole === "admin";
@@ -170,7 +171,7 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, onClose, o
           <p className="info-sub">
             {isGroup
               ? `Grupo · ${conversation.members.length} ${conversation.members.length === 1 ? "participante" : "participantes"}`
-              : `@${peer?.username} · ${online.has(peer?.id) ? "online" : lastSeenLabel(peer?.lastSeenAt) || "offline"}`}
+              : `@${peer?.username} · ${online.has(peer?.id) ? statusLine(peer, true) : lastSeenLabel(peer?.lastSeenAt) || "offline"}`}
           </p>
         </section>
 
@@ -223,18 +224,7 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, onClose, o
           </section>
         )}
 
-        {media.length > 0 && (
-          <section className="info-block">
-            <span className="block-label">fotos recentes</span>
-            <div className="media-strip">
-              {media.map(({ file, message }) => (
-                <button key={file.id} onClick={() => onJump(message.id)}>
-                  <img src={fileUrl(file, token)} alt="" loading="lazy" />
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+        <Library token={token} conversationId={conversation.id} onJump={onJump} />
 
         {isGroup && amAdmin && requests.length > 0 && (
           <section className="info-block">
@@ -260,7 +250,7 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, onClose, o
             )}
             {conversation.members.map((member) => (
               <div key={member.id} className="member-row">
-                <Avatar src={member.avatarUrl} name={member.displayName} size={40} online={online.has(member.id)} />
+                <Avatar src={member.avatarUrl} name={member.displayName} size={40} online={presenceOf?.(member.id) || online.has(member.id)} />
                 <span className="row-main">
                   <strong className="ellipsis">{member.id === me.id ? "Você" : member.displayName}</strong>
                   <small className="ellipsis">{member.about || `@${member.username}`}</small>
@@ -396,5 +386,69 @@ function AddMembersDialog({ users, online, onClose, onAdd }) {
         })}
       </div>
     </Dialog>
+  );
+}
+
+function Library({ token, conversationId, onJump }) {
+  const [tab, setTab] = useState("media");
+  const [state, setState] = useState({ items: null, next: null });
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    setState({ items: null, next: null });
+    api(`/api/conversations/${conversationId}/library?type=${tab}`, { token })
+      .then((data) => setState(data))
+      .catch(() => setState({ items: [], next: null }));
+  }, [conversationId, tab, token]);
+
+  async function more() {
+    setLoadingMore(true);
+    const data = await api(`/api/conversations/${conversationId}/library?type=${tab}&before=${encodeURIComponent(state.next)}`, { token }).catch(() => null);
+    if (data) setState((current) => ({ items: [...current.items, ...data.items], next: data.next }));
+    setLoadingMore(false);
+  }
+
+  const empty = { media: "Nenhuma foto ou vídeo.", docs: "Nenhum documento.", links: "Nenhum link." }[tab];
+  return (
+    <section className="info-block">
+      <span className="block-label">arquivos e links</span>
+      <div className="library-tabs">
+        {[["media", "Mídia"], ["docs", "Documentos"], ["links", "Links"]].map(([id, label]) => (
+          <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+      {!state.items && <div className="center-pad"><Spinner /></div>}
+      {state.items?.length === 0 && <p className="library-empty">{empty}</p>}
+      {tab === "media" && state.items?.length > 0 && (
+        <div className="media-strip library-grid">
+          {state.items.map((item) => (
+            <button key={item.id} onClick={() => onJump(item.messageId)} title={`${item.senderName} · ${listDate(item.createdAt)}`}>
+              {item.kind === "image"
+                ? <img src={fileUrl(item, token)} alt="" loading="lazy" />
+                : <video src={fileUrl(item, token)} preload="metadata" muted />}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === "docs" && state.items?.map((item) => (
+        <div key={item.id} className="library-doc">
+          <span className="file-icon"><FileText size={20} /></span>
+          <button className="row-main" onClick={() => onJump(item.messageId)}>
+            <strong className="ellipsis">{item.originalName}</strong>
+            <small>{fileSize(item.size)} · {item.senderName.split(" ")[0]} · {listDate(item.createdAt)}</small>
+          </button>
+          <a className="icon-btn tiny" href={fileUrl(item, token, true)} download={item.originalName} title="Baixar"><Download size={16} /></a>
+        </div>
+      ))}
+      {tab === "links" && state.items?.map((item, index) => (
+        <div key={`${item.messageId}-${index}`} className="library-link">
+          <a href={item.url} target="_blank" rel="noreferrer noopener" className="ellipsis">{item.url.replace(/^https?:\/\//, "")}</a>
+          <button onClick={() => onJump(item.messageId)}>{item.senderName.split(" ")[0]} · {listDate(item.createdAt)}</button>
+        </div>
+      ))}
+      {state.next && (
+        <button className="btn ghost small library-more" onClick={more} disabled={loadingMore}>{loadingMore ? <Spinner size={14} /> : "Carregar mais"}</button>
+      )}
+    </section>
   );
 }

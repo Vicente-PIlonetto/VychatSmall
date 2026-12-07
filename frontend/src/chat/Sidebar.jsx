@@ -23,6 +23,7 @@ import {
   Volume2,
   AudioLines,
   Sticker,
+  Settings2,
   MicOff,
   MoreHorizontal,
   Video,
@@ -55,6 +56,7 @@ export default function Sidebar(props) {
   const [panel, setPanel] = useState(null);
   const [itemMenu, setItemMenu] = useState(null);
   const [newMenu, setNewMenu] = useState(null);
+  const [statusMenu, setStatusMenu] = useState(null);
   const [searching, setSearching] = useState(false);
   const searchRef = useRef(null);
 
@@ -80,6 +82,20 @@ export default function Sidebar(props) {
   }, [props.users, query, visible, me.id]);
 
   const unreadTotal = conversations.filter((conversation) => conversation.unread > 0).length;
+  const [messageHits, setMessageHits] = useState([]);
+
+  // Busca em todas as conversas (mensagens e nomes de arquivos).
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setMessageHits([]);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      api(`/api/search?q=${encodeURIComponent(q)}`, { token: props.token }).then((data) => setMessageHits(data.results)).catch(() => {});
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, props.token]);
   const myTasksTotal = conversations.reduce((sum, conversation) => sum + (conversation.tasks?.mine || 0), 0);
 
   useEffect(() => {
@@ -132,8 +148,11 @@ export default function Sidebar(props) {
             );
           })}
         </div>
-        <button className="rail-item rail-me" onClick={onSettings} title="Perfil e configurações">
-          <Avatar src={me.avatarUrl} name={me.displayName} size={34} tint={me.id} />
+        <button className="rail-item rail-me" onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          setStatusMenu({ x: rect.right + 6, y: rect.bottom });
+        }} title="Status e configurações">
+          <Avatar src={me.avatarUrl} name={me.displayName} size={34} tint={me.id} online={props.meStatus?.status || "available"} />
           <span className="rail-label">ajustes</span>
         </button>
       </nav>
@@ -187,7 +206,7 @@ export default function Sidebar(props) {
             me={me}
             active={conversation.id === activeId}
             typing={typing[conversation.id]}
-            online={conversation.peer && online.has(conversation.peer.id)}
+            online={conversation.peer && (props.presenceOf?.(conversation.peer.id) || online.has(conversation.peer.id))}
             inCall={props.voiceRooms?.[conversation.id]?.participants.length || 0}
             onOpen={() => onOpen(conversation.id)}
             onMenu={(x, y) => setItemMenu({ x, y, conversation })}
@@ -197,11 +216,30 @@ export default function Sidebar(props) {
           <>
             <p className="list-heading">contatos</p>
             {contactMatches.map((user) => (
-              <ContactRow key={user.id} user={user} online={online.has(user.id)} onClick={() => { setQuery(""); setSearching(false); props.onOpenDirect(user.id); }} />
+              <ContactRow key={user.id} user={user} online={props.presenceOf?.(user.id) || online.has(user.id)} onClick={() => { setQuery(""); setSearching(false); props.onOpenDirect(user.id); }} />
             ))}
           </>
         )}
-        {visible.length === 0 && contactMatches.length === 0 && (
+        {messageHits.length > 0 && (
+          <>
+            <p className="list-heading">mensagens</p>
+            {messageHits.map((hit) => (
+              <button key={hit.id} className="search-hit global" onClick={() => {
+                props.onOpenMessage(hit.conversationId, hit.id);
+              }}>
+                <span className="hit-top">
+                  <strong className="ellipsis">{hit.conversationTitle || "Conversa"}</strong>
+                  <small>{listDate(hit.createdAt)}</small>
+                </span>
+                <span className="ellipsis-2">
+                  {hit.senderId === me.id ? "Você: " : hit.conversationType === "group" ? `${hit.senderName.split(" ")[0]}: ` : ""}
+                  <HighlightText text={hit.content} query={query.trim()} />
+                </span>
+              </button>
+            ))}
+          </>
+        )}
+        {visible.length === 0 && contactMatches.length === 0 && messageHits.length === 0 && (
           <div className="list-empty">
             {query ? (
               <p>Nada encontrado para “{query}”.</p>
@@ -226,6 +264,21 @@ export default function Sidebar(props) {
         <InstallBanner />
         {props.dock}
       </div>
+
+      {statusMenu && (
+        <StatusMenu
+          x={statusMenu.x}
+          y={statusMenu.y}
+          token={props.token}
+          me={props.meStatus || me}
+          toast={props.toast}
+          onClose={() => setStatusMenu(null)}
+          onSettings={() => {
+            setStatusMenu(null);
+            onSettings();
+          }}
+        />
+      )}
 
       {newMenu && (
         <PopMenu x={newMenu.x} y={newMenu.y} onClose={() => setNewMenu(null)}>
@@ -270,6 +323,15 @@ export function Preview({ message, mine, group }) {
   }
   if (message.kind === "system" || message.kind === "task" || message.kind === "call") {
     return <span className="ellipsis">{mine ? "Você" : message.senderName.split(" ")[0]} {message.content}</span>;
+  }
+  if (message.kind === "poll") {
+    return (
+      <span className="preview-line">
+        {mine && <Ticks status={message.status} />}
+        {!mine && group && <span className="preview-author">{message.senderName.split(" ")[0]}:</span>}
+        <span className="ellipsis">📊 {message.content}</span>
+      </span>
+    );
   }
   if (message.kind === "sticker") {
     return (
@@ -327,6 +389,7 @@ function ChatRow({ index, conversation, me, active, typing, online, inCall, onOp
           <span className="row-badges">
             {inCall > 0 && <span className="row-call" title={`${inCall} na chamada`}><Volume2 size={14} />{inCall}</span>}
             {conversation.pinnedAt && <Pin size={14} className="pin-icon" />}
+            {conversation.mentions > 0 && <em className="badge mention-badge" title="Mencionaram você">@</em>}
             {conversation.unread > 0 && <em className="badge">{conversation.unread > 99 ? "99+" : conversation.unread}</em>}
             <button
               className="row-chevron"
@@ -745,5 +808,74 @@ function InstallBanner() {
       {state === "prompt" && <button className="btn primary block" onClick={() => promptInstall().then((ok) => ok && close())}>Instalar</button>}
       {state === "ios" && (showSteps ? <InstallSteps /> : <button className="btn primary block" onClick={() => setShowSteps(true)}>Como instalar no iPhone</button>)}
     </div>
+  );
+}
+
+function HighlightText({ text, query }) {
+  const index = text.toLowerCase().indexOf(query.toLowerCase());
+  if (index < 0 || !query) return text;
+  const start = Math.max(0, index - 40);
+  return (
+    <>
+      {start > 0 && "…"}
+      {text.slice(start, index)}
+      <mark>{text.slice(index, index + query.length)}</mark>
+      {text.slice(index + query.length)}
+    </>
+  );
+}
+
+const STATUS_OPTIONS = [
+  ["available", "Disponível"],
+  ["away", "Ausente"],
+  ["busy", "Ocupado"]
+];
+
+function StatusMenu({ x, y, token, me, toast, onClose, onSettings }) {
+  const [text, setText] = useState(me.statusText || "");
+
+  async function save(status, minutes) {
+    try {
+      await api("/api/me/status", { token, method: "PATCH", json: { status, text, minutes } });
+      onClose();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  const current = me.status || "available";
+  return (
+    <PopMenu x={x} y={y} onClose={onClose} className="status-menu">
+      <div className="status-head">
+        <Avatar src={me.avatarUrl} name={me.displayName} size={40} tint={me.id} online={current} />
+        <span className="row-main">
+          <strong className="ellipsis">{me.displayName}</strong>
+          <small>@{me.username}</small>
+        </span>
+      </div>
+      <input
+        className="status-input"
+        value={text}
+        maxLength={80}
+        placeholder="Mensagem de status (ex.: em reunião até 15h)"
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => event.key === "Enter" && save(current === "dnd" ? "dnd" : current)}
+      />
+      {STATUS_OPTIONS.map(([id, label]) => (
+        <MenuItem key={id} icon={<i className={`status-dot p-${id}`} />} onClick={() => save(id)}>
+          {label}{current === id && <Check size={15} className="status-check" />}
+        </MenuItem>
+      ))}
+      <div className="menu-sep" />
+      <p className="status-sub">Não perturbe (sem sons e notificações)</p>
+      {[[60, "Por 1 hora"], [480, "Por 8 horas"], [0, "Até eu mudar"]].map(([minutes, label]) => (
+        <MenuItem key={label} icon={<i className="status-dot p-dnd" />} onClick={() => save("dnd", minutes)}>
+          {label}{current === "dnd" && !minutes && !me.dndUntil && <Check size={15} className="status-check" />}
+        </MenuItem>
+      ))}
+      {current === "dnd" && me.dndUntil && <p className="status-sub">Até {new Date(me.dndUntil).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</p>}
+      <div className="menu-sep" />
+      <MenuItem icon={<Settings2 size={17} />} onClick={onSettings}>Configurações</MenuItem>
+    </PopMenu>
   );
 }
