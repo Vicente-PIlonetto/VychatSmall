@@ -35,7 +35,7 @@ export const BLUR_OPTIONS = [
   { id: "messages", label: "Mensagens", hint: "Texto das mensagens dentro da conversa." },
   { id: "previews", label: "Prévias na lista", hint: "Última mensagem mostrada na lista de conversas." },
   { id: "names", label: "Nomes e fotos", hint: "Nomes de contatos e grupos e as fotos de perfil." },
-  { id: "media", label: "Fotos, vídeos e arquivos", hint: "Mídia e anexos dentro da conversa." }
+  { id: "media", label: "Fotos, vídeos, figurinhas e arquivos", hint: "Mídia, figurinhas e anexos dentro da conversa." }
 ];
 
 const DEFAULTS = {

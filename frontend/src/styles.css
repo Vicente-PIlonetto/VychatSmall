@@ -1030,7 +1030,9 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
 :root[data-blur-names="on"] .bubble .sender,
 :root[data-blur-names="on"] .contact-row .avatar,
 :root[data-blur-names="on"] .contact-row strong,
-:root[data-blur-media="on"] .bubble .attachments {
+:root[data-blur-media="on"] .bubble .attachments,
+:root[data-blur-media="on"] .bubble .sticker-img,
+:root[data-blur-media="on"] .bubble .quote-thumb {
   filter: blur(7px);
   transition: filter 0.2s var(--ease);
 }
@@ -1038,6 +1040,8 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
 :root[data-blur-reveal="hover"] .bubble:hover .quote,
 :root[data-blur-reveal="hover"] .bubble:hover .sender,
 :root[data-blur-reveal="hover"] .bubble:hover .attachments,
+:root[data-blur-reveal="hover"] .bubble:hover .sticker-img,
+:root[data-blur-reveal="hover"] .bubble:hover .quote-thumb,
 :root[data-blur-reveal="hover"] .system-line:hover span,
 :root[data-blur-reveal="hover"] .chat-row:hover *,
 :root[data-blur-reveal="hover"] .contact-row:hover *,
