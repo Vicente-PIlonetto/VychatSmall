@@ -1,5 +1,5 @@
 import { v4 as uuid } from "uuid";
-import { db, effectiveStatus } from "./database.js";
+import { db, effectiveStatus, isExpired } from "./database.js";
 import { createMessage, getMessage, isGroupAdmin, isMember, updateUser } from "./repository.js";
 
 const nowIso = () => new Date().toISOString();
@@ -41,7 +41,7 @@ export function createPoll(conversationId, userId, { question, options, multi })
 
 export function votePoll(messageId, userId, choices) {
   const message = db.prepare("SELECT * FROM messages WHERE id = ? AND kind = 'poll' AND deleted_at IS NULL").get(messageId);
-  if (!message || !isMember(message.conversation_id, userId)) return null;
+  if (!message || isExpired(message) || !isMember(message.conversation_id, userId)) return null;
   const count = db.prepare("SELECT COUNT(*) AS count FROM poll_options WHERE message_id = ?").get(messageId).count;
   let picked = [...new Set((Array.isArray(choices) ? choices : []).map(Number).filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < count))];
   if (message.ref_id !== "multi") picked = picked.slice(0, 1);

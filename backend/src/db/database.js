@@ -11,6 +11,9 @@ fs.mkdirSync(config.uploadDir, { recursive: true });
 export const db = new Database(config.databaseFile);
 
 // Mensagem temporária que já venceu não aparece em lugar nenhum, mesmo antes da varredura.
+/** Mensagem temporária já vencida (ainda não varrida). */
+export const isExpired = (row) => Boolean(row?.expires_at && row.expires_at <= new Date().toISOString());
+
 export const NOT_EXPIRED = "(m.expires_at IS NULL OR m.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))";
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
@@ -357,7 +360,7 @@ export function messagePublic(row) {
           (SELECT id FROM attachments a WHERE a.message_id = m.id LIMIT 1) AS attachment_id
         FROM messages m
         JOIN users u ON u.id = m.sender_id
-        WHERE m.id = ?
+        WHERE m.id = ? AND ${NOT_EXPIRED}
       `).get(row.reply_to_message_id)
     : null;
 

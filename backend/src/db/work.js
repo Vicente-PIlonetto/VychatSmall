@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { v4 as uuid } from "uuid";
-import { NOT_EXPIRED, db } from "./database.js";
+import { NOT_EXPIRED, db, isExpired } from "./database.js";
 import { addSystemMessage, createMessage, getMessage, isGroupAdmin, isMember, memberIdsOf } from "./repository.js";
 
 /* Recursos de trabalho em grupo: menções, fixadas, biblioteca, busca, encaminhar. */
@@ -53,7 +53,7 @@ export function listPinnedMessages(conversationId) {
 
 export function pinMessage(messageId, userId, pinned) {
   const message = db.prepare("SELECT * FROM messages WHERE id = ?").get(messageId);
-  if (!message || message.deleted_at || !isMember(message.conversation_id, userId)) return null;
+  if (!message || message.deleted_at || isExpired(message) || !isMember(message.conversation_id, userId)) return null;
   const conversation = db.prepare("SELECT type FROM conversations WHERE id = ?").get(message.conversation_id);
   // Em grupo, só admins fixam (como no WhatsApp com a opção padrão).
   if (conversation.type === "group" && !isGroupAdmin(message.conversation_id, userId)) return { error: "Só admins do grupo podem fixar mensagens." };
@@ -155,7 +155,7 @@ export function searchMessages(userId, query) {
 /* ── Janela de mensagens ao redor de uma mensagem antiga ── */
 
 export function messagesAround(conversationId, userId, messageId) {
-  const target = db.prepare("SELECT created_at FROM messages WHERE id = ? AND conversation_id = ?").get(messageId, conversationId);
+  const target = db.prepare(`SELECT m.created_at FROM messages m WHERE m.id = ? AND m.conversation_id = ? AND ${NOT_EXPIRED}`).get(messageId, conversationId);
   if (!target || !isMember(conversationId, userId)) return null;
   const older = db.prepare(`
     SELECT m.id FROM messages m
@@ -163,6 +163,7 @@ export function messagesAround(conversationId, userId, messageId) {
     WHERE m.conversation_id = @conversationId AND m.created_at < @at
       AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.message_id = m.id AND h.user_id = @userId)
       AND (cm.joined_at IS NULL OR m.created_at >= cm.joined_at)
+      AND ${NOT_EXPIRED}
     ORDER BY m.created_at DESC LIMIT 30
   `).all({ conversationId, userId, at: target.created_at });
   const newer = db.prepare(`
@@ -170,6 +171,7 @@ export function messagesAround(conversationId, userId, messageId) {
     JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = @userId
     WHERE m.conversation_id = @conversationId AND m.created_at >= @at
       AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.message_id = m.id AND h.user_id = @userId)
+      AND ${NOT_EXPIRED}
     ORDER BY m.created_at ASC LIMIT 800
   `).all({ conversationId, userId, at: target.created_at });
   return {

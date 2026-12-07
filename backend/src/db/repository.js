@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import bcrypt from "bcryptjs";
 import { v4 as uuid } from "uuid";
-import { NOT_EXPIRED, attachmentKind, db, messagePublic, userPublic } from "./database.js";
+import { NOT_EXPIRED, attachmentKind, db, isExpired, messagePublic, userPublic } from "./database.js";
 import { removePreviewImages } from "./previewFiles.js";
 
 export { userPublic };
@@ -570,7 +570,7 @@ export function createMessage({ conversationId, senderId, content, replyToMessag
   const messageId = uuid();
   const at = nowIso();
   const reply = replyToMessageId
-    ? db.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ?").get(replyToMessageId, conversationId)
+    ? db.prepare(`SELECT id FROM messages m WHERE m.id = ? AND m.conversation_id = ? AND ${NOT_EXPIRED}`).get(replyToMessageId, conversationId)
     : null;
   db.transaction(() => {
     const ttl = db.prepare("SELECT disappearing_seconds FROM conversations WHERE id = ?").get(conversationId)?.disappearing_seconds;
@@ -604,7 +604,7 @@ export function getMessage(id) {
 
 export function editMessage({ messageId, userId, content }) {
   const current = db.prepare("SELECT * FROM messages WHERE id = ?").get(messageId);
-  if (!current || current.sender_id !== userId || current.kind !== "text" || current.deleted_at) return null;
+  if (!current || current.sender_id !== userId || current.kind !== "text" || current.deleted_at || isExpired(current)) return null;
   if (Date.now() - Date.parse(current.created_at) > EDIT_WINDOW_MS) {
     return { error: "Mensagens só podem ser editadas até 15 minutos após o envio." };
   }
@@ -645,7 +645,7 @@ export function deleteMessage({ messageId, userId, scope }) {
 
 export function reactToMessage({ messageId, userId, emoji }) {
   const current = db.prepare("SELECT * FROM messages WHERE id = ?").get(messageId);
-  if (!current || current.deleted_at || !["text", "sticker"].includes(current.kind) || !isMember(current.conversation_id, userId)) return null;
+  if (!current || current.deleted_at || isExpired(current) || !["text", "sticker"].includes(current.kind) || !isMember(current.conversation_id, userId)) return null;
   const existing = db.prepare("SELECT emoji FROM message_reactions WHERE message_id = ? AND user_id = ?").get(messageId, userId);
   if (!emoji || existing?.emoji === emoji) {
     db.prepare("DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?").run(messageId, userId);

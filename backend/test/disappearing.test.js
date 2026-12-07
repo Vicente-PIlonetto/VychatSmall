@@ -144,3 +144,45 @@ test("mensagem agendada herda o prazo ao ser enviada", async () => {
   d.setDisappearing(f.direct.id, f.admin.id, null);
   assert.ok(sent[0].expiresAt);
 });
+
+/* ── Revisão final: caminhos que ainda mostravam mensagens vencidas ── */
+
+test("messagesAround não devolve mensagem vencida", async () => {
+  const dbh = await db();
+  const work = await import("../src/db/work.js");
+  const keep = f.repo.createMessage({ conversationId: f.group.id, senderId: f.admin.id, content: "fica" });
+  const gone = f.repo.createMessage({ conversationId: f.group.id, senderId: f.admin.id, content: "senha around" });
+  expireNow(dbh, gone.id);
+  const page = work.messagesAround(f.group.id, f.admin.id, keep.id);
+  assert.equal(page.messages.some((m) => m.content === "senha around"), false);
+  assert.equal(work.messagesAround(f.group.id, f.admin.id, gone.id), null);
+  d.sweepExpired();
+});
+
+test("citação de mensagem vencida fica indisponível antes da varredura", async () => {
+  const dbh = await db();
+  const original = f.repo.createMessage({ conversationId: f.group.id, senderId: f.admin.id, content: "senha citada" });
+  const reply = f.repo.createMessage({ conversationId: f.group.id, senderId: f.member.id, content: "ok", replyToMessageId: original.id });
+  expireNow(dbh, original.id);
+  const listed = f.repo.listMessages(f.group.id, f.admin.id).messages.find((m) => m.id === reply.id);
+  assert.equal(listed.replyTo.missing, true);
+  assert.equal(JSON.stringify(listed.replyTo).includes("senha citada"), false);
+  const late = f.repo.createMessage({ conversationId: f.group.id, senderId: f.member.id, content: "tarde", replyToMessageId: original.id });
+  assert.equal(late.replyTo, null);
+  d.sweepExpired();
+});
+
+test("mensagem vencida não pode ser editada, reagida, fixada nem votada", async () => {
+  const dbh = await db();
+  const work = await import("../src/db/work.js");
+  const extras = await import("../src/db/extras.js");
+  const m = f.repo.createMessage({ conversationId: f.group.id, senderId: f.admin.id, content: "vai vencer" });
+  const poll = extras.createPoll(f.group.id, f.admin.id, { question: "Pergunta?", options: ["a", "b"] }).message;
+  expireNow(dbh, m.id);
+  expireNow(dbh, poll.id);
+  assert.ok(!f.repo.editMessage({ messageId: m.id, userId: f.admin.id, content: "editada" })?.content);
+  assert.equal(f.repo.reactToMessage({ messageId: m.id, userId: f.member.id, emoji: "👍" }), null);
+  assert.ok(!work.pinMessage(m.id, f.admin.id, true)?.id);
+  assert.equal(extras.votePoll(poll.id, f.member.id, [0]), null);
+  d.sweepExpired();
+});

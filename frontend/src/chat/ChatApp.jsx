@@ -15,6 +15,7 @@ import { usePrefs } from "../lib/prefs.js";
 import { playSound } from "../lib/sound.js";
 import { setFaviconBadge } from "../lib/favicon.js";
 import { checkVersion } from "../lib/version.js";
+import { applyExpired } from "../lib/expired.js";
 import { localNotification, pushStatus, syncPush, disablePush } from "../lib/push.js";
 
 export default function ChatApp() {
@@ -285,8 +286,12 @@ function Messenger({ session, setSession }) {
     });
 
     next.on("message:expired", ({ conversationId, ids }) => {
-      const gone = new Set(ids);
-      patchMessages(conversationId, (messages) => messages.filter((item) => !gone.has(item.id)));
+      patchMessages(conversationId, (messages) => applyExpired(messages, ids));
+      setCache((current) => {
+        const entry = current[conversationId];
+        if (!entry?.conversation?.pinned) return current;
+        return { ...current, [conversationId]: { ...entry, conversation: { ...entry.conversation, pinned: applyExpired(entry.conversation.pinned, ids) } } };
+      });
       refreshList();
     });
 
