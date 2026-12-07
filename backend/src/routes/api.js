@@ -7,6 +7,7 @@ import bcrypt from "bcryptjs";
 import { v4 as uuid } from "uuid";
 import { config } from "../config.js";
 import { authenticate, signToken } from "../middleware/auth.js";
+import { inviteLimiter, loginLimiter } from "../middleware/rateLimit.js";
 import { detachUser, syncConversation } from "../socket/index.js";
 import { removeSubscription, saveSubscription, sendPush, vapidPublicKey } from "../push.js";
 import { createTask, deleteTask, listMyTasks, listTasks, updateTask } from "../db/tasks.js";
@@ -123,7 +124,7 @@ export function apiRouter(io) {
 
   /* ── Sessão e perfil ── */
 
-  router.post("/auth/login", json, (req, res) => {
+  router.post("/auth/login", json, loginLimiter, (req, res) => {
     const { username, password } = req.body || {};
     const user = username ? findUserByUsername(String(username).trim()) : null;
     if (!user || !user.active || !bcrypt.compareSync(password || "", user.password_hash)) {
@@ -203,13 +204,13 @@ export function apiRouter(io) {
 
   /* ── Convites (sem login) ── */
 
-  router.get("/invites/:token", (req, res) => {
+  router.get("/invites/:token", inviteLimiter, (req, res) => {
     const invite = checkInvite(req.params.token);
     if (!invite) return res.status(404).json({ error: "Este convite não é mais válido. Peça um novo ao administrador." });
     res.json({ ok: true, expiresAt: invite.expiresAt });
   });
 
-  router.post("/invites/:token/accept", json, (req, res) => {
+  router.post("/invites/:token/accept", inviteLimiter, json, (req, res) => {
     const result = acceptInvite(req.params.token, req.body || {});
     if (result.error) return res.status(400).json(result);
     io.emit("user:updated", userPublic(result.user));

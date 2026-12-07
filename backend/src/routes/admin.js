@@ -1,13 +1,14 @@
 import express from "express";
 import bcrypt from "bcryptjs";
 import { authenticate, requireAdmin, signToken } from "../middleware/auth.js";
+import { loginLimiter } from "../middleware/rateLimit.js";
 import { createUser, deleteUser, findUserById, findUserByUsername, listUsers, updateUser, userPublic } from "../db/repository.js";
 import { audit, createInvite, listAudit, listInvites, revokeInvite, revokeSessions, storageReport } from "../db/security.js";
 
 export function adminApiRouter() {
   const router = express.Router();
 
-  router.post("/auth/login", express.json(), (req, res) => {
+  router.post("/auth/login", express.json(), loginLimiter, (req, res) => {
     const { username, password } = req.body || {};
     const user = username ? findUserByUsername(username) : null;
     if (!user || user.role !== "admin" || !user.active || !bcrypt.compareSync(password || "", user.password_hash)) {
