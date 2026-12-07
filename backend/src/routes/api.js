@@ -15,6 +15,7 @@ import { createChannel, deleteChannel, listChannels, renameChannel } from "../db
 import { STICKER_URL_RE, listStickers, removeSticker, saveSticker } from "../db/stickers.js";
 import { attachReceipt, canSeeReceipt, cancelScheduled, commissionRow, createPoll, listGoals, listScheduled, scheduleMessage, setGoal, setStatus, votePoll } from "../db/extras.js";
 import { acceptInvite, changeOwnPassword, checkInvite, logoutOtherDevices } from "../db/security.js";
+import { setDisappearing } from "../db/disappearing.js";
 import { conversationLibrary, forwardMessage, listPinnedMessages, messagesAround, pinMessage, saveMentions, searchMessages } from "../db/work.js";
 import { createCommission, deleteCommission, listCommissions, updateCommission } from "../db/commissions.js";
 import {
@@ -436,6 +437,16 @@ export function apiRouter(io) {
     res.json(result);
   });
 
+  router.patch("/conversations/:id/disappearing", authenticate, json, (req, res) => {
+    const result = setDisappearing(req.params.id, req.user.id, req.body?.seconds ?? null);
+    if (result.error) return res.status(result.status || 400).json({ error: result.error });
+    if (result.systemMessage) {
+      io.to(req.params.id).emit("message:new", result.systemMessage);
+      memberIdsOf(req.params.id).forEach((userId) => io.to(`user:${userId}`).emit("conversation:changed", { conversationId: req.params.id }));
+    }
+    res.json({ disappearingSeconds: result.conversation.disappearingSeconds });
+  });
+
   /* ── Grupos ── */
 
   router.get("/groups/discover", authenticate, (req, res) => {
@@ -639,7 +650,7 @@ export function apiRouter(io) {
     if (mentioned.length) {
       sendPush(mentioned, {
         title: conversation.type === "group" ? conversation.title : req.user.display_name,
-        body: `${req.user.display_name} mencionou você: ${message.content.slice(0, 140)}`,
+        body: message.expiresAt ? `${req.user.display_name} mencionou você` : `${req.user.display_name} mencionou você: ${message.content.slice(0, 140)}`,
         icon: "/icons/icon-192.png",
         tag: `mention-${message.id}`,
         conversationId: conversation.id
@@ -647,7 +658,8 @@ export function apiRouter(io) {
     }
 
     const kind = message.attachments[0]?.kind;
-    const body = (message.kind === "sticker" ? "Figurinha" : message.content.trim())
+    // Mensagem temporária: o push não leva o conteúdo (fica no celular depois de vencer).
+    const body = message.expiresAt ? "Nova mensagem" : (message.kind === "sticker" ? "Figurinha" : message.content.trim())
       || { image: "📷 Foto", video: "🎥 Vídeo", audio: "🎤 Mensagem de voz", file: `📄 ${message.attachments[0]?.originalName || "Documento"}` }[kind]
       || "Nova mensagem";
     const isGroup = conversation.type === "group";

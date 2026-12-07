@@ -8,3 +8,4 @@ uploads/*
 .env
 npm-debug.log*
 backend/data/vapid.json
+.superpowers/

@@ -207,6 +207,7 @@ export function listConversationsForUser(userId) {
       createdBy: row.created_by,
       peer,
       myRole: row.my_role,
+      disappearingSeconds: row.disappearing_seconds || null,
       pinnedAt: row.pinned_at,
       unread: row.unread,
       lastMessage,
@@ -332,6 +333,7 @@ export function getConversation(id, userId) {
     createdAt: row.created_at,
     voiceOnly: Boolean(row.voice_only),
     description: row.description || "",
+    disappearingSeconds: row.disappearing_seconds || null,
     myRole: row.my_role,
     peer,
     members
@@ -569,10 +571,12 @@ export function createMessage({ conversationId, senderId, content, replyToMessag
     ? db.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ?").get(replyToMessageId, conversationId)
     : null;
   db.transaction(() => {
+    const ttl = db.prepare("SELECT disappearing_seconds FROM conversations WHERE id = ?").get(conversationId)?.disappearing_seconds;
+    const expiresAt = ttl ? new Date(Date.parse(at) + ttl * 1000).toISOString() : null;
     db.prepare(`
-      INSERT INTO messages (id, conversation_id, sender_id, content, reply_to_message_id, kind, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(messageId, conversationId, senderId, content || "", reply?.id || null, kind === "sticker" ? "sticker" : "text", at);
+      INSERT INTO messages (id, conversation_id, sender_id, content, reply_to_message_id, kind, created_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(messageId, conversationId, senderId, content || "", reply?.id || null, kind === "sticker" ? "sticker" : "text", at, expiresAt);
     const insertAttachment = db.prepare(`
       INSERT INTO attachments (id, message_id, original_name, stored_name, mime_type, size, path)
       VALUES (?, ?, ?, ?, ?, ?, ?)

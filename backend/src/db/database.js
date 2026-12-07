@@ -130,8 +130,13 @@ export function migrate() {
     ["users", "status TEXT NOT NULL DEFAULT 'available'"],
     ["users", "status_text TEXT"],
     ["users", "dnd_until TEXT"],
-    ["users", "token_version INTEGER NOT NULL DEFAULT 0"]
+    ["users", "token_version INTEGER NOT NULL DEFAULT 0"],
+    ["conversations", "disappearing_seconds INTEGER"],
+    ["messages", "expires_at TEXT"],
+    ["messages", "reply_expired INTEGER NOT NULL DEFAULT 0"],
+    ["messages", "link_preview TEXT"]
   ].forEach(([table, column]) => addColumn(table, column));
+  db.exec("CREATE INDEX IF NOT EXISTS idx_messages_expires ON messages(expires_at) WHERE expires_at IS NOT NULL");
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS message_hidden (
@@ -358,6 +363,8 @@ export function messagePublic(row) {
     `).all(row.id).map((user) => ({ id: user.id, username: user.username, displayName: user.display_name })),
     content: deleted ? "" : row.content,
     createdAt: row.created_at,
+    expiresAt: row.expires_at || null,
+    linkPreview: !deleted && row.link_preview ? JSON.parse(row.link_preview) : null,
     editedAt: row.edited_at,
     deletedAt: row.deleted_at || null,
     reactions: reactions.map((item) => ({ userId: item.user_id, emoji: item.emoji })),
