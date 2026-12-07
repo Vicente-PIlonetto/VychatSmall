@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import bcrypt from "bcryptjs";
 import { v4 as uuid } from "uuid";
-import { attachmentKind, db, messagePublic, userPublic } from "./database.js";
+import { NOT_EXPIRED, attachmentKind, db, messagePublic, userPublic } from "./database.js";
 
 export { userPublic };
 
@@ -26,6 +26,7 @@ const HIDDEN_DIRECT = `
 const VISIBLE_TO_MEMBER = `
   NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.message_id = m.id AND h.user_id = @userId)
   AND (cm.joined_at IS NULL OR m.created_at >= cm.joined_at)
+  AND ${NOT_EXPIRED}
 `;
 
 /* ───────────── Usuários ───────────── */
@@ -659,6 +660,6 @@ export function getAttachment(id) {
   return db.prepare(`
     SELECT a.*, m.conversation_id FROM attachments a
     JOIN messages m ON m.id = a.message_id
-    WHERE a.id = ?
+    WHERE a.id = ? AND ${NOT_EXPIRED}
   `).get(id);
 }

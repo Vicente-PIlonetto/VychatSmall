@@ -9,6 +9,9 @@ fs.mkdirSync(path.dirname(config.databaseFile), { recursive: true });
 fs.mkdirSync(config.uploadDir, { recursive: true });
 
 export const db = new Database(config.databaseFile);
+
+// Mensagem temporária que já venceu não aparece em lugar nenhum, mesmo antes da varredura.
+export const NOT_EXPIRED = "(m.expires_at IS NULL OR m.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))";
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
@@ -382,7 +385,9 @@ export function messagePublic(row) {
         }
       : row.reply_to_message_id
         ? { id: row.reply_to_message_id, missing: true }
-        : null,
+        : row.reply_expired
+          ? { id: null, missing: true }
+          : null,
     attachments: attachmentRows.map((file) => ({
       id: file.id,
       originalName: file.original_name,

@@ -11,6 +11,7 @@ import { adminApiRouter } from "./routes/admin.js";
 import { attachSocket } from "./socket/index.js";
 import { startReminders } from "./reminders.js";
 import { dueScheduled } from "./db/extras.js";
+import { sweepExpired } from "./db/disappearing.js";
 import { memberIdsOf } from "./db/repository.js";
 
 migrate();
@@ -49,6 +50,15 @@ setInterval(() => {
     io.to(message.conversationId).emit("message:new", message);
   });
 }, 15000);
+
+// Mensagens temporárias: apaga as vencidas a cada 60 s.
+setInterval(() => {
+  try {
+    sweepExpired().forEach(({ conversationId, ids }) => io.to(conversationId).emit("message:expired", { conversationId, ids }));
+  } catch (error) {
+    console.error("Falha ao apagar mensagens temporárias:", error);
+  }
+}, 60000);
 
 server.listen(config.port, config.host, () => {
   console.log(`VyChat Small rodando em http://${config.host}:${config.port}`);

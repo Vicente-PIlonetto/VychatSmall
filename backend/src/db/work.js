@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { v4 as uuid } from "uuid";
-import { db } from "./database.js";
+import { NOT_EXPIRED, db } from "./database.js";
 import { addSystemMessage, createMessage, getMessage, isGroupAdmin, isMember, memberIdsOf } from "./repository.js";
 
 /* Recursos de trabalho em grupo: menções, fixadas, biblioteca, busca, encaminhar. */
@@ -11,6 +11,7 @@ const VISIBLE = `
   NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.message_id = m.id AND h.user_id = @userId)
   AND (cm.joined_at IS NULL OR m.created_at >= cm.joined_at)
   AND m.deleted_at IS NULL
+  AND ${NOT_EXPIRED}
 `;
 
 /* ── Menções ── */
@@ -45,7 +46,7 @@ export function listPinnedMessages(conversationId) {
   return db.prepare(`
     SELECT p.message_id, p.pinned_by, p.pinned_at FROM pinned_messages p
     JOIN messages m ON m.id = p.message_id
-    WHERE p.conversation_id = ? AND m.deleted_at IS NULL
+    WHERE p.conversation_id = ? AND m.deleted_at IS NULL AND ${NOT_EXPIRED}
     ORDER BY p.pinned_at DESC
   `).all(conversationId).map((row) => ({ ...getMessage(row.message_id), pinnedBy: row.pinned_by, pinnedAt: row.pinned_at }));
 }
@@ -181,7 +182,7 @@ export function messagesAround(conversationId, userId, messageId) {
 
 export function forwardMessage(messageId, userId, conversationIds, uploadDir) {
   const source = db.prepare("SELECT * FROM messages WHERE id = ?").get(messageId);
-  if (!source || source.deleted_at || !isMember(source.conversation_id, userId) || !["text", "sticker"].includes(source.kind)) return null;
+  if (!source || source.deleted_at || source.expires_at || !isMember(source.conversation_id, userId) || !["text", "sticker"].includes(source.kind)) return null;
   const files = db.prepare("SELECT * FROM attachments WHERE message_id = ?").all(messageId);
   const created = [];
   [...new Set(conversationIds)].slice(0, 10).forEach((conversationId) => {
