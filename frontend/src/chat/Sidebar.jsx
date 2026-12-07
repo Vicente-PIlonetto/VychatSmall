@@ -58,6 +58,7 @@ export default function Sidebar(props) {
   const [newMenu, setNewMenu] = useState(null);
   const [statusMenu, setStatusMenu] = useState(null);
   const [searching, setSearching] = useState(false);
+  const usesWorkTools = conversations.some((conversation) => conversation.workTools);
   const searchRef = useRef(null);
 
   const visible = useMemo(() => {
@@ -126,12 +127,12 @@ export default function Sidebar(props) {
     <aside className="sidebar">
       <nav className="rail" aria-label="Seções">
         <div className="rail-items">
-          {FILTERS.map((item) => {
+          {FILTERS.filter((item) => item.id !== "tasks" || usesWorkTools).map((item) => {
             const Icon = RAIL_ICONS[item.id];
             return (
               <button
                 key={item.id}
-                className={`rail-item ${filter === item.id ? "on" : ""}`}
+                className={`rail-item ${filter === item.id ? "on" : ""} ${item.id === "unread" || item.id === "tasks" ? "rail-desktop-only" : ""}`}
                 aria-current={filter === item.id}
                 onClick={() => {
                   setFilter(item.id);
@@ -170,6 +171,15 @@ export default function Sidebar(props) {
             setNewMenu({ x: rect.right, y: rect.bottom + 4 });
           }}><Plus size={22} /></IconButton>
         </header>
+
+        {(filter === "all" || filter === "unread") && !searching && (
+          <div className="list-chips" role="tablist" aria-label="Filtro">
+            <button role="tab" aria-selected={filter === "all"} className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>Todas</button>
+            <button role="tab" aria-selected={filter === "unread"} className={filter === "unread" ? "on" : ""} onClick={() => setFilter("unread")}>
+              Não lidas{badges.unread > 0 ? ` (${badges.unread})` : ""}
+            </button>
+          </div>
+        )}
 
         {searching && (
           <div className="side-search">
@@ -273,6 +283,10 @@ export default function Sidebar(props) {
           me={props.meStatus || me}
           toast={props.toast}
           onClose={() => setStatusMenu(null)}
+          onTasks={usesWorkTools ? () => {
+            setStatusMenu(null);
+            setFilter("tasks");
+          } : null}
           onSettings={() => {
             setStatusMenu(null);
             onSettings();
@@ -371,7 +385,7 @@ function ChatRow({ index, conversation, me, active, typing, online, inCall, onOp
         onMenu(event.clientX, event.clientY);
       }}
     >
-      <Avatar src={conversation.avatarUrl} name={conversation.title} size={50} online={online} square tint={conversation.id} />
+      <Avatar src={conversation.avatarUrl} name={conversation.title} size={50} online={online} square tint={conversation.peer?.id || conversation.id} />
       <div className="row-main">
         <div className="row-top">
           <strong className="ellipsis">{conversation.title || "Grupo"}</strong>
@@ -502,7 +516,7 @@ function NewGroupPanel({ token, users, me, online, onGroupCreated, onClose, toas
           <div className="selected-chips">
             {selectedUsers.map((user) => (
               <button key={user.id} className="person-chip" onClick={() => toggle(user.id)}>
-                <Avatar src={user.avatarUrl} name={user.displayName} size={24} />
+                <Avatar src={user.avatarUrl} name={user.displayName} size={24} tint={user.id} />
                 {user.displayName.split(" ")[0]}
                 <X size={14} />
               </button>
@@ -562,11 +576,11 @@ function ArrowRight() {
   );
 }
 
-export function PhotoPicker({ url, name, onPick, disabled }) {
+export function PhotoPicker({ url, name, tint, onPick, disabled }) {
   const inputRef = useRef(null);
   return (
     <button type="button" className="photo-picker" disabled={disabled} onClick={() => inputRef.current?.click()}>
-      <Avatar src={url} name={name} size={132} square />
+      <Avatar src={url} name={name} size={132} square tint={tint} />
       {!disabled && (
         <span className="photo-overlay">
           <Camera size={22} />
@@ -831,7 +845,7 @@ const STATUS_OPTIONS = [
   ["busy", "Ocupado"]
 ];
 
-function StatusMenu({ x, y, token, me, toast, onClose, onSettings }) {
+function StatusMenu({ x, y, token, me, toast, onClose, onSettings, onTasks }) {
   const [text, setText] = useState(me.statusText || "");
 
   async function save(status, minutes) {
@@ -857,7 +871,7 @@ function StatusMenu({ x, y, token, me, toast, onClose, onSettings }) {
         className="status-input"
         value={text}
         maxLength={80}
-        placeholder="Mensagem de status (ex.: em reunião até 15h)"
+        placeholder="Como você está?"
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => event.key === "Enter" && save(current === "dnd" ? "dnd" : current)}
       />
@@ -875,6 +889,7 @@ function StatusMenu({ x, y, token, me, toast, onClose, onSettings }) {
       ))}
       {current === "dnd" && me.dndUntil && <p className="status-sub">Até {new Date(me.dndUntil).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</p>}
       <div className="menu-sep" />
+      {onTasks && <MenuItem className="menu-mobile-only" icon={<ListChecks size={17} />} onClick={onTasks}>Minhas pendências</MenuItem>}
       <MenuItem icon={<Settings2 size={17} />} onClick={onSettings}>Configurações</MenuItem>
     </PopMenu>
   );

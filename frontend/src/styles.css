@@ -488,7 +488,8 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
 .is-pending .bubble { opacity: 0.8; }
 .flash .bubble { animation: flash 1.4s ease-out; }
 
-.sender { display: block; font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+.sender { display: block; font-size: 13px; font-weight: 600; margin-bottom: 2px; color: color-mix(in srgb, var(--name) 65%, #fff); }
+:root[data-theme="light"] .sender { color: var(--name); }
 .text { white-space: pre-wrap; display: inline; line-height: 1.42; }
 .text code { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; padding: 1px 4px; background: rgba(127, 127, 127, 0.2); }
 .text .code-block { display: block; white-space: pre; overflow-x: auto; padding: 8px 10px; margin: 2px 0; }
@@ -1919,3 +1920,31 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
 .lc-text strong { font-size: 14px; }
 .lc-desc { font-size: 13px; opacity: 0.8; }
 .lc-text small { font-size: 12px; opacity: 0.6; }
+
+/* ───────────── Login: ladrilhos com recursos ───────────── */
+.login-art .tile { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 14px 16px; color: rgba(255, 255, 255, 0.92); overflow: hidden; }
+.login-art .tile-icon { opacity: 0.95; }
+.login-art .tile-label { font-size: 15px; font-weight: 300; letter-spacing: 0.01em; }
+.login-art .tile.big .tile-label { font-size: 22px; }
+
+/* Data fixa no topo: parece flutuar sobre as mensagens. */
+.day-chip span { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+
+/* Ferramentas de trabalho (por conversa) */
+.setting-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px; color: var(--ink-2); font-size: 14px; }
+.menu-mobile-only { display: none !important; }
+@media (max-width: 760px) {
+  .menu-mobile-only { display: flex !important; }
+  .header-actions .tasks-btn { display: none; }
+}
+
+/* Celular: 4 abas na barra; "não lidas" vira filtro no topo da lista. */
+.list-chips { display: none; gap: 8px; padding: 0 16px 10px; }
+.list-chips button { padding: 6px 14px; border-radius: 999px; background: var(--panel-3); color: var(--ink-2); font-size: 13.5px; }
+.list-chips button.on { background: var(--accent); color: #fff; }
+@media (max-width: 760px) {
+  .rail-desktop-only { display: none !important; }
+  .list-chips { display: flex; }
+  .rail-items { display: contents; }
+  .rail-items .rail-item, .rail-me { flex: 1 1 0; width: auto; }
+}

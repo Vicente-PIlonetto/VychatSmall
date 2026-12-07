@@ -62,16 +62,25 @@ export function fileSize(bytes = 0) {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2).replace(".", ",")} GB`;
 }
 
+const graphemes = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("pt-BR", { granularity: "grapheme" }) : null;
+
+/** Primeiro caractere visível (um emoji inteiro conta como um só). */
+function firstGrapheme(text) {
+  if (graphemes) return graphemes.segment(text)[Symbol.iterator]().next().value?.segment || "";
+  return Array.from(text)[0] || "";
+}
+
 export function initials(name = "?") {
-  return name
+  return String(name || "")
     .split(" ")
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
+    .map((part) => firstGrapheme(part).toUpperCase())
     .join("") || "?";
 }
 
-const NAME_COLORS = ["#d14b7f", "#2f7d4f", "#7a4cd6", "#c26a12", "#1f78b4", "#b8453a", "#0f8a8a", "#8a6d00"];
+// Sem vermelho nem laranja: no app, vermelho significa erro/alerta.
+export const NAME_COLORS = ["#c2457e", "#2f8a52", "#7a4cd6", "#1f78b4", "#0f8a8a", "#8a6d00", "#4a5bd4", "#9c3fb0"];
 
 export function nameColor(id = "") {
   let hash = 0;

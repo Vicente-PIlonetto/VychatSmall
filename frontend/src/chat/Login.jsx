@@ -1,10 +1,25 @@
 import React, { useState } from "react";
-import { ShieldCheck, TriangleAlert } from "lucide-react";
+import { BarChart3, Link2, MessageCircle, MonitorUp, Phone, ShieldCheck, Smile, Timer, TriangleAlert, Users } from "lucide-react";
 import { api } from "../lib/api.js";
 import { Spinner } from "../ui/index.jsx";
 
 // Mosaico de ladrilhos da tela de entrada: [largura, escurecimento].
-const TILES = [["big", 0.18], ["", 0.32], ["", 0.1], ["wide", 0.26], ["", 0.05], ["", 0.38], ["wide", 0.14], ["", 0.22], ["", 0.3], ["big", 0.08], ["", 0.2], ["", 0.34], ["wide", 0.12]];
+// Ladrilhos da tela de entrada: cada um mostra um recurso do app.
+const TILES = [
+  ["big", 0.18, MessageCircle, "conversas"],
+  ["", 0.32, Phone, "chamadas"],
+  ["", 0.1, MonitorUp, "tela"],
+  ["wide", 0.26, Users, "grupos"],
+  ["", 0.05, Smile, "figurinhas"],
+  ["", 0.38, BarChart3, "enquetes"],
+  ["wide", 0.14, Timer, "temporárias"],
+  ["", 0.22, Link2, "links"],
+  ["", 0.3, null, ""],
+  ["big", 0.08, null, ""],
+  ["", 0.2, null, ""],
+  ["", 0.34, null, ""],
+  ["wide", 0.12, null, ""]
+];
 
 export default function Login({ admin = false, onLogin }) {
   const [username, setUsername] = useState("");
@@ -38,7 +53,7 @@ export default function Login({ admin = false, onLogin }) {
         {admin ? <ShieldCheck size={44} strokeWidth={1.5} /> : <Logo size={48} />}
         <div>
           <h1>{admin ? "administração" : "vychat"}</h1>
-          <p>{admin ? "Acesso restrito. Gerencie contas, senhas e permissões." : "Entre com a conta criada pelo administrador."}</p>
+          <p>{admin ? "Acesso restrito. Gerencie contas, senhas e permissões." : "Entre com seu usuário e senha."}</p>
         </div>
       </div>
       {admin && (
@@ -74,8 +89,11 @@ export default function Login({ admin = false, onLogin }) {
   return (
     <main className="login">
       <div className="login-art" aria-hidden="true">
-        {TILES.map(([size, dim], index) => (
-          <span key={index} className={`tile ${size}`} style={{ "--d": dim, "--n": index }} />
+        {TILES.map(([size, dim, Icon, label], index) => (
+          <span key={index} className={`tile ${size}`} style={{ "--d": dim, "--n": index }}>
+            {Icon && <Icon className="tile-icon" size={size === "big" ? 44 : 28} strokeWidth={1.5} />}
+            {label && <span className="tile-label">{label}</span>}
+          </span>
         ))}
       </div>
       {form}

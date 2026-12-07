@@ -210,6 +210,7 @@ export function listConversationsForUser(userId) {
       peer,
       myRole: row.my_role,
       disappearingSeconds: row.disappearing_seconds || null,
+      workTools: Boolean(row.work_tools),
       pinnedAt: row.pinned_at,
       unread: row.unread,
       lastMessage,
@@ -336,6 +337,7 @@ export function getConversation(id, userId) {
     voiceOnly: Boolean(row.voice_only),
     description: row.description || "",
     disappearingSeconds: row.disappearing_seconds || null,
+    workTools: Boolean(row.work_tools),
     myRole: row.my_role,
     peer,
     members

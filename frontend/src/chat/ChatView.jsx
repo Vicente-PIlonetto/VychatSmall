@@ -312,14 +312,14 @@ export default function ChatView(props) {
           {props.focusMode && props.unreadElsewhere > 0 && <em className="rail-badge focus-badge">{props.unreadElsewhere}</em>}
         </IconButton>
         <button className="chat-ident" onClick={props.onInfo}>
-          <Avatar src={conversation.avatarUrl} name={conversation.title} size={42} />
+          <Avatar src={conversation.avatarUrl} name={conversation.title} size={42} tint={conversation.peer?.id || conversation.id} />
           <span className="ident-text">
             <strong className="ellipsis">{conversation.title || "Grupo"}{conversation.disappearingSeconds ? <Timer className="ident-timer" size={14} aria-label="Mensagens temporárias" /> : null}</strong>
             <small className="ellipsis">{subtitle}</small>
           </span>
         </button>
         <div className="header-actions">
-          <button
+          {conversation.workTools && <button
             className={`tasks-btn ${props.tasksOpen ? "on" : ""} ${summary?.tasks?.late ? "late" : ""}`}
             title="Pendências"
             onClick={props.onTasks}
@@ -327,7 +327,7 @@ export default function ChatView(props) {
             <ListChecks size={18} />
             <span>pendências</span>
             {summary?.tasks?.open > 0 && <em>{summary.tasks.open}</em>}
-          </button>
+          </button>}
           {(isGroup || peer) && <CallButton voice={props.voice} conversation={conversation} />}
           <IconButton label="Pesquisar na conversa" onClick={props.onSearch}><Search size={20} /></IconButton>
           <IconButton label="Mais opções" onClick={(event) => {
@@ -488,7 +488,7 @@ export default function ChatView(props) {
                   }
                 }}>Criar figurinha</MenuItem>
               )}
-              {!menu.message.deletedAt && (
+              {!menu.message.deletedAt && conversation.workTools && (
                 <MenuItem icon={<ListChecks size={17} />} onClick={() => {
                   const source = menu.message;
                   setMenu(null);
@@ -508,7 +508,12 @@ export default function ChatView(props) {
       {headerMenu && (
         <PopMenu x={headerMenu.x} y={headerMenu.y} onClose={() => setHeaderMenu(null)}>
           <MenuItem icon={<Info size={17} />} onClick={() => { setHeaderMenu(null); props.onInfo(); }}>{isGroup ? "Dados do grupo" : "Dados do contato"}</MenuItem>
-          {isGroup && (
+          {conversation.workTools && (
+            <MenuItem className="menu-mobile-only" icon={<ListChecks size={17} />} onClick={() => { setHeaderMenu(null); props.onTasks(); }}>
+              Pendências{summary?.tasks?.open > 0 ? ` (${summary.tasks.open})` : ""}
+            </MenuItem>
+          )}
+          {isGroup && conversation.workTools && (
             <MenuItem icon={<Wallet size={17} />} onClick={() => { setHeaderMenu(null); props.onCommissions(); }}>Comissões</MenuItem>
           )}
           <MenuItem icon={summary?.pinnedAt ? <PinOff size={17} /> : <Pin size={17} />} onClick={() => { setHeaderMenu(null); props.onPin(); }}>

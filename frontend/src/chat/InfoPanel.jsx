@@ -4,6 +4,7 @@ import { api, fileUrl } from "../lib/api.js";
 import { fileSize, formatTime, lastSeenLabel, listDate } from "../lib/format.js";
 import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
 import { PhotoPicker } from "./Sidebar.jsx";
+import { Toggle } from "./Settings.jsx";
 import { plainText } from "./Message.jsx";
 import { statusLine } from "../lib/status.js";
 
@@ -178,7 +179,7 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf
       <div className="aside-body">
         <section className="info-hero">
           {isGroup ? (
-            <PhotoPicker url={conversation.avatarUrl} name={conversation.title} onPick={changePhoto} disabled={!amAdmin} />
+            <PhotoPicker url={conversation.avatarUrl} name={conversation.title} tint={conversation.id} onPick={changePhoto} disabled={!amAdmin} />
           ) : (
             <Avatar src={peer?.avatarUrl} name={peer?.displayName} size={132} tint={peer?.id} />
           )}
@@ -206,7 +207,7 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf
           </p>
         </section>
 
-        {isGroup && (
+        {isGroup && conversation.workTools && (
           <section className="info-block">
             <span className="block-label">
               sobre o projeto
@@ -229,18 +230,31 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf
           </section>
         )}
 
-        <section className="info-block">
+        {conversation.workTools && <section className="info-block">
           <span className="block-label">pendências</span>
           <div className="task-summary">
             <button onClick={onOpenTasks}><strong>{summary?.tasks?.open || 0}</strong><span>abertas</span></button>
             <button onClick={onOpenTasks}><strong>{summary?.tasks?.mine || 0}</strong><span>com você</span></button>
             <button className={summary?.tasks?.late ? "late" : ""} onClick={onOpenTasks}><strong>{summary?.tasks?.late || 0}</strong><span>atrasadas</span></button>
           </div>
-        </section>
+        </section>}
 
         <DisappearingBlock token={token} conversation={conversation} canChange={!isGroup || amAdmin} run={run} />
 
-        {isGroup && (
+        <section className="info-block">
+          <span className="block-label">ferramentas de trabalho</span>
+          <div className="setting-line">
+            <span>Pendências, comissões e "sobre o projeto"</span>
+            <Toggle
+              label="Ferramentas de trabalho"
+              on={Boolean(conversation.workTools)}
+              disabled={isGroup && !amAdmin}
+              onChange={() => run(() => api(`/api/conversations/${conversation.id}/work-tools`, { token, method: "PATCH", json: { enabled: !conversation.workTools } }))}
+            />
+          </div>
+        </section>
+
+        {isGroup && conversation.workTools && (
           <section className="info-block">
             <span className="block-label">comissões</span>
             <button className="action-row" onClick={onOpenCommissions}>
@@ -264,7 +278,7 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf
             <span className="block-label">pedidos para entrar · {requests.length}</span>
             {requests.map((request) => (
               <div key={request.id} className="member-row">
-                <Avatar src={request.user.avatarUrl} name={request.user.displayName} size={40} />
+                <Avatar src={request.user.avatarUrl} name={request.user.displayName} size={40} tint={request.user.id} />
                 <span className="row-main"><strong className="ellipsis">{request.user.displayName}</strong><small>@{request.user.username}</small></span>
                 <button className="btn small ghost" onClick={() => decide(request, false)}>Recusar</button>
                 <button className="btn small primary" onClick={() => decide(request, true)}>Aprovar</button>
@@ -283,7 +297,7 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf
             )}
             {conversation.members.map((member) => (
               <div key={member.id} className="member-row">
-                <Avatar src={member.avatarUrl} name={member.displayName} size={40} online={presenceOf?.(member.id) || online.has(member.id)} />
+                <Avatar src={member.avatarUrl} name={member.displayName} size={40} tint={member.id} online={presenceOf?.(member.id) || online.has(member.id)} />
                 <span className="row-main">
                   <strong className="ellipsis">{member.id === me.id ? "Você" : member.displayName}</strong>
                   <small className="ellipsis">{member.about || `@${member.username}`}</small>
@@ -411,7 +425,7 @@ function AddMembersDialog({ users, online, onClose, onAdd }) {
           const on = selected.includes(user.id);
           return (
             <button key={user.id} className={`contact-row ${on ? "selected" : ""}`} onClick={() => setSelected((current) => (on ? current.filter((id) => id !== user.id) : [...current, user.id]))}>
-              <Avatar src={user.avatarUrl} name={user.displayName} size={40} online={online.has(user.id)} />
+              <Avatar src={user.avatarUrl} name={user.displayName} size={40} tint={user.id} online={online.has(user.id)} />
               <span className="row-main"><strong className="ellipsis">{user.displayName}</strong><small>@{user.username}</small></span>
               <span className={`checkbox ${on ? "on" : ""}`}><Check size={14} /></span>
             </button>

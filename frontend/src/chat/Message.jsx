@@ -198,7 +198,7 @@ function Message({ toast, onOpenTask, onJoinCall, callActive, message, animate, 
         <div className="bubble-wrap">
           <div className={`bubble ${message.poll ? "poll-bubble" : ""} ${message.mentions?.some((user) => user.id === meId) ? "mentions-me" : ""} ${isSticker ? "sticker-bubble" : ""} ${big ? "emoji-big" : ""} ${mediaOnly ? "media-only" : ""} ${hasMedia ? "has-media" : ""} ${deleted ? "deleted" : ""}`} style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
             {group && !mine && !continued && (
-              <span className="sender" style={{ color: nameColor(message.senderId) }}>{message.senderName}</span>
+              <span className="sender" style={{ "--name": nameColor(message.senderId) }}>{message.senderName}</span>
             )}
             {message.forwarded && !deleted && <span className="forwarded"><Forward size={13} /> Encaminhada</span>}
             {!deleted && message.replyTo && <Quote reply={message.replyTo} meId={meId} token={token} onJump={onJump} />}

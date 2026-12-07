@@ -142,6 +142,10 @@ export function migrate() {
     ["messages", "reply_expired INTEGER NOT NULL DEFAULT 0"],
     ["messages", "link_preview TEXT"]
   ].forEach(([table, column]) => addColumn(table, column));
+  // Ferramentas de trabalho: ao criar a coluna, liga onde já há pendências ou comissões.
+  const hadWorkTools = db.prepare("SELECT 1 FROM pragma_table_info('conversations') WHERE name = 'work_tools'").get();
+  addColumn("conversations", "work_tools INTEGER NOT NULL DEFAULT 0");
+  if (!hadWorkTools) backfillWorkTools();
   db.exec("CREATE INDEX IF NOT EXISTS idx_messages_expires ON messages(expires_at) WHERE expires_at IS NOT NULL");
 
   db.exec(`
@@ -289,6 +293,14 @@ export function migrate() {
       }
     });
   }
+}
+
+/** Liga as ferramentas de trabalho nas conversas que já têm pendências ou comissões. */
+export function backfillWorkTools() {
+  const sources = ["tasks", "commissions"]
+    .filter((table) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table))
+    .map((table) => `SELECT conversation_id FROM ${table}`);
+  if (sources.length) db.prepare(`UPDATE conversations SET work_tools = 1 WHERE id IN (${sources.join(" UNION ")})`).run();
 }
 
 function addColumn(table, definition) {

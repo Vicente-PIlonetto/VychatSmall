@@ -1,18 +1,15 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, X } from "lucide-react";
-import { initials } from "../lib/format.js";
+import { initials, nameColor } from "../lib/format.js";
 
-const SHADES = [100, 82, 66, 52];
 
 export function Avatar({ src, name, size = 44, online = false, className = "", tint }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [src]);
-  // Ladrilhos em tons da cor de destaque, variando pela pessoa/grupo.
-  let hash = 0;
-  for (const char of tint || name || "") hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  const shade = SHADES[Math.abs(hash) % SHADES.length];
+  // Cada pessoa/grupo tem a própria cor (a mesma do nome nas conversas).
+  const tile = nameColor(tint || name || "");
   return (
-    <span className={`avatar ${className}`} style={{ "--size": `${size}px`, "--tile": `color-mix(in srgb, var(--accent) ${shade}%, #000)` }}>
+    <span className={`avatar ${className}`} style={{ "--size": `${size}px`, "--tile": tile }}>
       {src && !broken ? <img src={src} alt="" onError={() => setBroken(true)} /> : <span className="avatar-initials">{initials(name)}</span>}
       {online && <i className={`avatar-online ${typeof online === "string" ? `p-${online}` : ""}`} aria-label={typeof online === "string" ? online : "online"} />}
     </span>
@@ -116,9 +113,9 @@ export function PopMenu({ x, y, onClose, children, className = "" }) {
   );
 }
 
-export function MenuItem({ icon, children, danger, ...props }) {
+export function MenuItem({ icon, children, danger, className = "", ...props }) {
   return (
-    <button type="button" role="menuitem" className={`menu-item ${danger ? "danger" : ""}`} {...props}>
+    <button type="button" role="menuitem" className={`menu-item ${danger ? "danger" : ""} ${className}`} {...props}>
       {icon}
       <span>{children}</span>
     </button>
