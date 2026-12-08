@@ -1,11 +1,39 @@
 import { Server } from "socket.io";
 import { socketAuth } from "../middleware/auth.js";
-import { getConversation, listConversationsForUser, userPublic } from "../db/repository.js";
+import { attachVoice } from "./voice.js";
+import {
+  isMember,
+  listConversationsForUser,
+  markDelivered,
+  markRead,
+  memberIdsOf,
+  touchLastSeen,
+  userPublic
+} from "../db/repository.js";
 
-const online = new Map();
+// userId -> quantidade de abas/dispositivos conectados
+const connections = new Map();
 
-function onlineUsers() {
-  return [...online.values()].map(({ user }) => userPublic(user));
+export function onlineUserIds() {
+  return [...connections.keys()];
+}
+
+export function isOnline(userId) {
+  return connections.has(userId);
+}
+
+/** Coloca todos os sockets dos membros na sala da conversa e avisa que algo mudou. */
+export function syncConversation(io, conversationId, extraUserIds = []) {
+  const memberIds = memberIdsOf(conversationId);
+  memberIds.forEach((userId) => io.in(`user:${userId}`).socketsJoin(conversationId));
+  [...new Set([...memberIds, ...extraUserIds])].forEach((userId) => {
+    io.to(`user:${userId}`).emit("conversation:changed", { conversationId });
+  });
+}
+
+export function detachUser(io, conversationId, userId) {
+  io.in(`user:${userId}`).socketsLeave(conversationId);
+  io.to(`user:${userId}`).emit("conversation:removed", { conversationId });
 }
 
 export function attachSocket(server) {
@@ -17,35 +45,55 @@ export function attachSocket(server) {
   io.use(socketAuth);
 
   io.on("connection", (socket) => {
-    online.set(socket.user.id, { user: socket.user, socketId: socket.id });
-    socket.join(`user:${socket.user.id}`);
-    listConversationsForUser(socket.user.id).forEach((conversation) => socket.join(conversation.id));
-    io.emit("presence:update", onlineUsers());
+    const user = socket.user;
+    connections.set(user.id, (connections.get(user.id) || 0) + 1);
+    socket.join(`user:${user.id}`);
 
-    socket.on("conversation:join", ({ conversationId }, ack) => {
-      const conversation = getConversation(conversationId, socket.user.id);
-      if (!conversation) return ack?.({ ok: false });
-      socket.join(conversationId);
-      ack?.({ ok: true });
+    // Ao conectar, tudo que estava pendente passa a "entregue".
+    listConversationsForUser(user.id).forEach((conversation) => {
+      socket.join(conversation.id);
+      const at = markDelivered(conversation.id, user.id);
+      if (at) socket.to(conversation.id).emit("receipt", { conversationId: conversation.id, userId: user.id, deliveredAt: at });
+    });
+    io.emit("presence", { userId: user.id, online: true });
+    socket.emit("presence:list", onlineUserIds());
+
+    socket.on("conversation:delivered", ({ conversationId } = {}) => {
+      if (!isMember(conversationId, user.id)) return;
+      const at = markDelivered(conversationId, user.id);
+      if (at) socket.to(conversationId).emit("receipt", { conversationId, userId: user.id, deliveredAt: at });
     });
 
-    // Sinalização WebRTC: o áudio trafega P2P; o servidor só encaminha metadados.
-    socket.on("call:offer", ({ toUserId, conversationId, offer }) => {
-      io.to(`user:${toUserId}`).emit("call:offer", { fromUser: userPublic(socket.user), conversationId, offer });
+    socket.on("conversation:read", ({ conversationId } = {}) => {
+      if (!isMember(conversationId, user.id)) return;
+      const at = markRead(conversationId, user.id);
+      if (!at) return;
+      socket.to(conversationId).emit("receipt", { conversationId, userId: user.id, deliveredAt: at, readAt: at });
+      io.to(`user:${user.id}`).emit("conversation:read-self", { conversationId });
     });
-    socket.on("call:answer", ({ toUserId, answer }) => {
-      io.to(`user:${toUserId}`).emit("call:answer", { fromUser: userPublic(socket.user), answer });
+
+    socket.on("typing", ({ conversationId, typing, recording } = {}) => {
+      if (!conversationId || !isMember(conversationId, user.id)) return;
+      socket.to(conversationId).emit("typing", {
+        conversationId,
+        userId: user.id,
+        name: user.display_name,
+        typing: Boolean(typing),
+        recording: Boolean(recording)
+      });
     });
-    socket.on("call:ice-candidate", ({ toUserId, candidate }) => {
-      io.to(`user:${toUserId}`).emit("call:ice-candidate", { fromUser: userPublic(socket.user), candidate });
-    });
-    socket.on("call:end", ({ toUserId }) => {
-      io.to(`user:${toUserId}`).emit("call:end", { fromUser: userPublic(socket.user) });
-    });
+
+    attachVoice(io, socket);
 
     socket.on("disconnect", () => {
-      online.delete(socket.user.id);
-      io.emit("presence:update", onlineUsers());
+      const remaining = (connections.get(user.id) || 1) - 1;
+      if (remaining > 0) {
+        connections.set(user.id, remaining);
+        return;
+      }
+      connections.delete(user.id);
+      const lastSeenAt = touchLastSeen(user.id);
+      io.emit("presence", { userId: user.id, online: false, lastSeenAt });
     });
   });
 

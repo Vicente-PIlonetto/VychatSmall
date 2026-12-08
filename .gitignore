@@ -7,3 +7,5 @@ uploads/*
 !uploads/.gitkeep
 .env
 npm-debug.log*
+backend/data/vapid.json
+.superpowers/

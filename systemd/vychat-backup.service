@@ -1,0 +1,6 @@
+[Unit]
+Description=Backup diário do VyChat
+
+[Service]
+Type=oneshot
+ExecStart=/home/viko/apps/VychatSmall/scripts/backup.sh

@@ -21,5 +21,5 @@ export const config = {
   adminUsername: process.env.ADMIN_USERNAME || "admin",
   adminPassword: process.env.ADMIN_PASSWORD || "admin123",
   seedDemoUsers: process.env.SEED_DEMO_USERS !== "false",
-  frontendDist: path.resolve(rootDir, "frontend", "dist")
+  frontendDist: path.resolve(rootDir, process.env.FRONTEND_DIST || "frontend/dist")
 };
