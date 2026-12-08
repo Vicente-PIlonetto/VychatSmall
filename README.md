@@ -1,64 +1,84 @@
 # VyChat Small
 
-Chat da equipe auto-hospedado: conversas e grupos em tempo real, **pendências** e **comissões** por grupo, **chamadas de voz em grupo com compartilhamento de tela**, canais só de voz, figurinhas e app instalável no celular (PWA). Tudo roda num único servidor Node.js com SQLite, com painel de administração em `/admin`.
+**English** · [Português](README.pt-BR.md)
 
-![Conversa em grupo com o painel de pendências](docs/screenshots/conversa-pendencias.png)
+Self-hosted team chat: real-time direct and group conversations, per-group **tasks** and **commissions**, **group voice calls with screen sharing**, voice-only channels, stickers and an installable mobile app (PWA). Everything runs on a single Node.js server with SQLite, plus an admin panel at `/admin`.
 
-> As imagens deste README foram geradas com dados fictícios.
+The interface is in Brazilian Portuguese.
 
-## Funcionalidades
+![Group conversation with the tasks panel](docs/screenshots/conversa-pendencias.jpg)
 
-### Conversas
-- Conversas 1:1 e em grupo em tempo real (Socket.IO).
-- Confirmação de leitura: ✓ enviada, ✓✓ entregue, ✓✓ colorido quando lida (também em grupo).
-- "digitando…" / "gravando áudio…", online e "visto por último".
-- Responder com citação (com miniatura de foto ou figurinha), reagir com qualquer emoji, editar até 15 minutos, apagar para mim ou para todos (até 48 h; admins do grupo podem apagar a de qualquer um).
-- Formatação `*negrito*`, `_itálico_`, `~riscado~`, `` `código` `` e links clicáveis.
-- Fotos, vídeos, documentos e mensagens de voz (ouvir antes de enviar, velocidade 1×/1,5×/2×). Visualizador de fotos com zoom (toque, pinça, roda do mouse).
-- Painel de emojis no estilo do Windows (Win + .) com busca em português, kaomoji, símbolos e **figurinhas** (pacote próprio + criar a partir de qualquer imagem).
-- Conversas fixadas, filtros (não lidas, grupos), busca na conversa, rascunhos e modo foco (esconde a barra lateral, `Ctrl+Shift+F`).
+> The screenshots in this README use made-up people and conversations.
 
-### Trabalho em grupo
-- **Pendências** por conversa: responsável, prazo, notas e situação (a fazer / em andamento / concluída). Separadas em atrasadas, para hoje, próximas e sem prazo. Qualquer mensagem vira pendência pelo menu dela.
-- Aba **pendências** com tudo que está com você em todos os grupos.
-- **Comissões** por grupo: lançamentos por pessoa com valor, data e pendente/pago, totais por mês e exportação para planilha (CSV). Admins do grupo lançam e veem todas; cada participante vê só as próprias.
-- Descrição do projeto, admins, pedidos para entrar no grupo e mensagens de sistema ("Ana adicionou Caio").
+## Features
 
-| Comissões | Figurinhas |
+### Conversations
+- Real-time 1:1 and group chats (Socket.IO) with a **glass** look in three strengths. At the strongest, colors drift behind the glass and a light follows the mouse.
+- "Seen" receipts, online status and "last seen".
+- "typing…" and **"recording audio"**: while someone records, a pulsing red mic shows up in the chat, in the header and on their avatar in the list.
+- Quoted replies, any-emoji reactions, edit, forward, pin, and delete for me or for everyone.
+- Photos, videos, documents and voice notes (listen before sending, 1×/1.5×/2× playback), link previews, polls, @mentions and @everyone.
+- Scheduled messages, disappearing messages and "Bora jogar?" game invites with a time and open slots.
+- **Synced drafts**: start typing on your computer, keep going on your phone.
+- **"Later" reminders**: flag a message to be reminded in 1 hour, tonight, tomorrow morning or at any time. The reminder arrives as a push notification and stays on the home screen.
+
+| Home with "later" reminders | Someone recording audio |
 | --- | --- |
-| ![Comissões do grupo](docs/screenshots/comissoes.png) | ![Aba de figurinhas](docs/screenshots/figurinhas.png) |
+| ![Home screen](docs/screenshots/inicio.jpg) | ![Recording indicator](docs/screenshots/gravando.jpg) |
 
-### Chamadas
-- Chamadas de voz 1:1 (com toque) e **em grupo**, estilo Discord: a barra da chamada fica fixa e você continua navegando pelas conversas sem sair dela.
-- **Compartilhamento de tela** (tela, janela ou aba, com som da aba) numa janela flutuante que dá para arrastar, redimensionar e pôr em tela cheia.
-- **Canais só de voz** abertos para todas as contas, mostrando quem está dentro e quem está falando.
-- Convite para entrar quando alguém inicia uma chamada no grupo, e notificação push para quem está fora.
+### Photos and files
+- **Editor before sending**: crop (with aspect ratios), rotate, flip, **draw**, **add text** and **blur** parts of the photo (a mosaic that really hides it).
+- **Drag and drop** onto a glass drop zone that says what will happen; a single dropped photo opens straight in the editor.
+- **Conversation gallery**: photos and videos in a grid by month, plus files and links tabs, a per-person filter and "jump to message".
 
-![Canal de voz com tela compartilhada](docs/screenshots/chamada-tela.png)
-
-### Personalização, privacidade e notificações
-- Temas preto (OLED), grafite e claro; 9 cores de destaque; papéis de parede (incluindo imagem própria com desfoque e escurecimento); tamanho do texto.
-- Desfoque automático de mensagens, prévias, nomes/fotos e mídia, revelados ao passar o mouse (`Ctrl+Shift+B`).
-- Notificações push (Web Push) mesmo com o app fechado, sons de mensagem e contador no ícone da aba.
-
-![Configurações de personalização](docs/screenshots/configuracoes.png)
-
-### Celular (PWA)
-- Instalável no Android (botão "Instalar") e no iPhone (Compartilhar → Adicionar à Tela de Início), com ícone, tela cheia, atalhos e notificações (iOS 16.4+ com o app instalado).
-- Layout próprio para celular, com abas embaixo, botão voltar do aparelho e deslizar a mensagem para responder.
-
-| Lista | Conversa |
+| Image editor | Conversation gallery |
 | --- | --- |
-| <img src="docs/screenshots/celular-lista.png" width="280" alt="Lista de conversas no celular"> | <img src="docs/screenshots/celular-conversa.png" width="280" alt="Conversa no celular"> |
+| ![Editor with drawing, text and blur](docs/screenshots/editor.jpg) | ![Gallery](docs/screenshots/galeria.jpg) |
 
-### Administração
-Painel em `/admin` com login separado para criar contas, trocar senhas, mudar funções, desativar e apagar usuários. As conversas não ficam visíveis para o admin.
+### Group work
+- Per-conversation **tasks**: assignee, due date, notes and status, grouped into overdue, today, upcoming and no due date. Any message can become a task from its menu.
+- Per-group **commissions**: entries per person with amount, date and pending/paid, monthly totals and CSV export.
+- Project description, group admins, join requests and system messages.
 
-| Entrada | Contas |
+| Commissions | Stickers |
 | --- | --- |
-| ![Login do admin](docs/screenshots/admin-login.png) | ![Painel de contas](docs/screenshots/admin.png) |
+| ![Group commissions](docs/screenshots/comissoes.jpg) | ![Sticker tab](docs/screenshots/figurinhas.jpg) |
 
-## Instalação no Ubuntu
+### Calls
+- 1:1 and **group** voice calls: the call bar stays pinned while you keep browsing.
+- **Screen sharing** with sound, in a floating window, with quality profiles.
+- **Voice-only channels**, push-to-talk, per-person volume (up to 200%) and a **soundboard**.
+
+![Voice channel with a shared screen](docs/screenshots/chamada-tela.jpg)
+
+### Personalization and notifications
+- Dark, graphite and light themes, accent colors, wallpapers, profile color and cover.
+- Privacy blur for messages, names, photos and media (`Ctrl+Shift+B`).
+- Push notifications even when the app is closed.
+- **Message sounds**: "Vy" (bell), "Gota" (drop) or "Clássico", or **upload your own sound** (mp3, ogg, wav or m4a, up to 512 KB). Your own sound follows you to all your devices.
+
+| Sound picker | Light theme |
+| --- | --- |
+| ![Notification settings](docs/screenshots/configuracoes.jpg) | ![Light theme](docs/screenshots/tema-claro.jpg) |
+
+### Mobile (PWA)
+- Installable on Android and iPhone (Share → Add to Home Screen), with notifications (iOS 16.4+ with the app installed).
+- A dedicated mobile layout with bottom tabs, the device back button and swipe-to-reply.
+
+| List | Conversation |
+| --- | --- |
+| <img src="docs/screenshots/celular-lista.jpg" width="280" alt="Conversation list on a phone"> | <img src="docs/screenshots/celular-conversa.jpg" width="280" alt="Conversation on a phone"> |
+
+### Administration
+A separate login at `/admin` for accounts, invites, the audit log and storage. The **Uso** (usage) tab shows messages per day, peak hours, who is active and storage per person. It only shows counts: admins never see conversation content.
+
+![Usage panel](docs/screenshots/admin-uso.jpg)
+
+| Sign-in | Accounts |
+| --- | --- |
+| ![Admin sign-in](docs/screenshots/admin-login.jpg) | ![Accounts panel](docs/screenshots/admin.jpg) |
+
+## Installing on Ubuntu
 
 ```bash
 cp .env.example .env
@@ -68,12 +88,12 @@ chmod +x scripts/install.sh scripts/start.sh
 ./scripts/start.sh
 ```
 
-Antes de usar de verdade, troque `JWT_SECRET` e `ADMIN_PASSWORD` no `.env` e deixe `SEED_DEMO_USERS=false`.
+Before real use, change `JWT_SECRET` and `ADMIN_PASSWORD` in `.env` and keep `SEED_DEMO_USERS=false`.
 
 - Chat: `http://localhost:3000`
 - Admin: `http://localhost:3000/admin`
 
-## Configuração `.env`
+## `.env` configuration
 
 ```env
 PORT=3000
@@ -83,46 +103,46 @@ UPLOAD_DIR=uploads
 MAX_UPLOAD_SIZE=2147483648
 APP_URL=http://localhost:3000
 TRUST_PROXY=false
-JWT_SECRET=troque-este-segredo
+JWT_SECRET=change-this-secret
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=admin123
 SEED_DEMO_USERS=true
 DATABASE_FILE=backend/data/chat.sqlite
-# Opcionais
-# ICE_SERVERS=[{"urls":"turn:turn.exemplo.com:3478","username":"u","credential":"s"}]
+# Optional
+# ICE_SERVERS=[{"urls":"turn:turn.example.com:3478","username":"u","credential":"s"}]
 # VAPID_PUBLIC_KEY=...
 # VAPID_PRIVATE_KEY=...
 ```
 
-| Variável | Para que serve |
+| Variable | What it does |
 | --- | --- |
-| `APP_URL` | Endereço público (use o `https://` do Funnel). Também identifica o servidor nas notificações push. |
-| `TRUST_PROXY` | `true` quando estiver atrás do Tailscale Funnel ou de outro proxy. |
-| `MAX_UPLOAD_SIZE` | Limite por arquivo em bytes (padrão 2 GB). |
-| `SEED_DEMO_USERS` | Cria `usuario1` e `usuario2` (senha `123456`) para teste. |
-| `ICE_SERVERS` | Servidores STUN/TURN das chamadas, em JSON. Sem isso usa o STUN público do Google. |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Chaves das notificações push. Se ficarem vazias, são geradas na primeira execução em `backend/data/vapid.json` (não vai para o Git). |
+| `APP_URL` | Public address (use the Funnel `https://` URL). Also identifies the server in push notifications. |
+| `TRUST_PROXY` | `true` when running behind Tailscale Funnel or another proxy. |
+| `MAX_UPLOAD_SIZE` | Per-file limit in bytes (default 2 GB). |
+| `SEED_DEMO_USERS` | Creates `usuario1` and `usuario2` (password `123456`) for testing. |
+| `ICE_SERVERS` | STUN/TURN servers for calls, as JSON. Without it, Google's public STUN is used. |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Push notification keys. If empty, they are generated on first run in `backend/data/vapid.json` (not committed). |
 
 ## Tailscale Funnel
 
-O Funnel publica o app em HTTPS, o que é necessário para PWA, microfone, compartilhamento de tela e notificações:
+Funnel serves the app over HTTPS, which the PWA, microphone, screen sharing and notifications need:
 
 ```bash
 sudo tailscale up
 tailscale funnel --bg --https=443 http://127.0.0.1:3000
 ```
 
-Use `--https=8443` ou `--https=10000` se a porta 443 já estiver ocupada. O projeto também inclui `scripts/funnel.sh` e `systemd/vychat-funnel.service`.
+Use `--https=8443` or `--https=10000` if port 443 is taken. The project also ships `scripts/funnel.sh` and `systemd/vychat-funnel.service`.
 
-## Chamadas: limites e TURN
+## Calls: limits and TURN
 
-As chamadas conectam os participantes direto entre si (WebRTC em malha) e o servidor só faz a sinalização. Funciona bem até umas 6 a 8 pessoas por sala. Em redes muito restritas (algumas corporativas e 4G) a conexão direta pode falhar; nesse caso configure um servidor TURN (por exemplo coturn) em `ICE_SERVERS`. O Funnel não repassa o tráfego de mídia (UDP), então o TURN precisa de portas próprias abertas.
+Calls connect participants directly to each other (mesh WebRTC); the server only handles signaling. It works well up to about 6 to 8 people per room. On very restrictive networks (some corporate networks and mobile data) the direct connection can fail; set up a TURN server (for example coturn) in `ICE_SERVERS`. Funnel does not relay media (UDP), so TURN needs its own open ports.
 
-Compartilhar tela só funciona em navegadores de computador; no celular dá para entrar na chamada e assistir.
+Screen sharing only works in desktop browsers; on a phone you can join the call and watch.
 
-## Serviço systemd
+## systemd service
 
-Copie o projeto para `/opt/chat-empresa` ou ajuste `WorkingDirectory` e `ExecStart` em `systemd/chat-empresa.service`.
+Copy the project to `/opt/chat-empresa` or adjust `WorkingDirectory` and `ExecStart` in `systemd/chat-empresa.service`.
 
 ```bash
 sudo cp systemd/chat-empresa.service /etc/systemd/system/
@@ -132,7 +152,7 @@ sudo systemctl enable --now chat-empresa
 sudo systemctl enable --now vychat-funnel
 ```
 
-## Desenvolvimento
+## Development
 
 ```bash
 npm install
@@ -140,29 +160,31 @@ npm run install:all
 npm run dev
 ```
 
-O Vite sobe o frontend em modo de desenvolvimento e faz proxy para o backend.
+Vite serves the frontend in development mode and proxies to the backend.
 
-O servidor entrega a pasta `frontend/dist` direto. Depois de `npm run build --prefix frontend`, reinicie o backend junto para frontend e servidor ficarem na mesma versão. As abas abertas recebem o aviso "Há uma versão nova".
+Tests: `npm test --prefix backend` and `npm test --prefix frontend`.
 
-## Estrutura
+The server serves `frontend/dist` directly. After `npm run build --prefix frontend`, restart the backend too so the frontend and server stay on the same version. Open tabs get a "new version available" notice.
+
+## Project layout
 
 ```text
 backend/src
-  server.js            Express + Socket.IO
-  routes/api.js        API do chat (mensagens, grupos, pendências, comissões, figurinhas, canais)
-  routes/admin.js      API do painel admin
-  socket/index.js      presença, leitura, digitando
-  socket/voice.js      salas de voz e sinalização WebRTC
-  db/                  SQLite (better-sqlite3) e regras de negócio
-  push.js              notificações Web Push
+  server.js            Express + Socket.IO, reminder and scheduled-message loop
+  routes/api.js        chat API (messages, groups, tasks, commissions, stickers, drafts, reminders)
+  routes/admin.js      admin panel API (accounts, invites, storage, usage)
+  socket/index.js      presence, read receipts, typing/recording
+  socket/voice.js      voice rooms and WebRTC signaling
+  db/                  SQLite (better-sqlite3) and business rules
+  push.js              Web Push notifications
 frontend/src
-  chat/                telas do chat (lista, conversa, pendências, comissões, chamadas, configurações)
-  admin/               painel de administração
-  ui/                  componentes (avatar, menus, emojis, zoom)
-  lib/                 API, preferências, áudio, voz, push, instalação
+  chat/                chat screens (list, conversation, editor, gallery, tasks, calls, settings)
+  admin/               admin panel (including the usage charts)
+  ui/                  components (avatar, menus, emoji, zoom)
+  lib/                 API, preferences, sounds, drafts, crop/marks math, voice, push
 ```
 
-Backup do banco: use a API de backup do SQLite (copiar só o `.sqlite` deixa de fora o que ainda está no arquivo `-wal`):
+Database backup: use SQLite's backup API (copying only the `.sqlite` file misses what is still in the `-wal` file):
 
 ```bash
 cd backend && node -e "require('better-sqlite3')('data/chat.sqlite').backup('../backup.sqlite')"
