@@ -101,7 +101,7 @@ function DisappearingBlock({ token, conversation, canChange, run }) {
   );
 }
 
-function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf, onClose, onOpenDirect, onLeft, onJump, onOpenTasks, onOpenCommissions, toast }) {
+function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf, onClose, onOpenDirect, onLeft, onJump, onOpenTasks, onOpenCommissions, onOpenGallery, toast }) {
   const { conversation, messages } = entry;
   const isGroup = conversation.type === "group";
   const amAdmin = conversation.myRole === "admin";
@@ -276,7 +276,7 @@ function DetailsPanel({ token, me, entry, online, usersById, summary, presenceOf
           </section>
         )}
 
-        <Library token={token} conversationId={conversation.id} onJump={onJump} />
+        <Library token={token} conversationId={conversation.id} onJump={onJump} onOpenGallery={onOpenGallery} />
 
         {isGroup && amAdmin && requests.length > 0 && (
           <section className="info-block">
@@ -441,7 +441,7 @@ function AddMembersDialog({ users, online, onClose, onAdd }) {
   );
 }
 
-function Library({ token, conversationId, onJump }) {
+function Library({ token, conversationId, onJump, onOpenGallery }) {
   const [tab, setTab] = useState("media");
   const [state, setState] = useState({ items: null, next: null });
   const [loadingMore, setLoadingMore] = useState(false);
@@ -463,7 +463,10 @@ function Library({ token, conversationId, onJump }) {
   const empty = { media: "Nenhuma foto ou vídeo.", docs: "Nenhum documento.", links: "Nenhum link." }[tab];
   return (
     <section className="info-block">
-      <span className="block-label">arquivos e links</span>
+      <div className="library-head">
+        <span className="block-label">arquivos e links</span>
+        {onOpenGallery && <button className="library-all" onClick={onOpenGallery}>Ver tudo</button>}
+      </div>
       <div className="library-tabs">
         {[["media", "Mídia"], ["docs", "Documentos"], ["links", "Links"]].map(([id, label]) => (
           <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>

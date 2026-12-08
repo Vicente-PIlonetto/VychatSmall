@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useDraft } from "../lib/draftSync.js";
 import {
   Ban,
+  Mic,
   Camera,
   Check,
   ChevronDown,
@@ -401,6 +403,7 @@ export function Preview({ message, mine, group }) {
 function ChatRow({ index, conversation, me, active, typing, online, inCall, onOpen, onMenu }) {
   const typers = Object.values(typing || {});
   const last = conversation.lastMessage;
+  const draft = useDraft(conversation.id).trim();
   return (
     <div
       className={`chat-row ${active ? "active" : ""} ${conversation.unread ? "unread" : ""}`}
@@ -414,7 +417,10 @@ function ChatRow({ index, conversation, me, active, typing, online, inCall, onOp
         onMenu(event.clientX, event.clientY);
       }}
     >
-      <Avatar src={conversation.avatarUrl} name={conversation.title} size={50} online={online} square tint={conversation.peer?.id || conversation.id} />
+      <span className="row-avatar">
+        <Avatar src={conversation.avatarUrl} name={conversation.title} size={50} online={online} square tint={conversation.peer?.id || conversation.id} />
+        {typers.some((item) => item.recording) && <span className="rec-badge" title="Gravando áudio"><Mic size={13} /></span>}
+      </span>
       <div className="row-main">
         <div className="row-top">
           <strong className="ellipsis">{conversation.title || "Grupo"}</strong>
@@ -422,10 +428,13 @@ function ChatRow({ index, conversation, me, active, typing, online, inCall, onOp
         </div>
         <div className="row-bottom">
           {typers.length > 0 ? (
-            <span className="typing-line">
+            <span className={`typing-line ${typers[0].recording ? "is-recording" : ""}`}>
+              {typers[0].recording && <Mic size={13} className="typing-mic" />}
               {conversation.type === "group" ? `${typers[0].name.split(" ")[0]} está ` : ""}
               {typers[0].recording ? "gravando áudio…" : "digitando…"}
             </span>
+          ) : draft && !active ? (
+            <span className="preview-line draft-line"><span className="preview-author">Rascunho:</span><span className="ellipsis">{draft}</span></span>
           ) : (
             <Preview message={last} mine={last?.senderId === me.id} group={conversation.type === "group"} />
           )}

@@ -45,6 +45,7 @@ const DEFAULTS = {
   enterToSend: true,
   quickReaction: "❤️",
   sendSound: true,
+  notifySound: "vy",
   vibrate: true,
   fx: "light",
   pushToTalk: false,

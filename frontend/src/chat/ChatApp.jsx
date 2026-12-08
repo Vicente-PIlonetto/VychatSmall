@@ -7,12 +7,15 @@ import Login from "./Login.jsx";
 import Sidebar from "./Sidebar.jsx";
 import ChatView, { EmptyChat } from "./ChatView.jsx";
 import InfoPanel from "./InfoPanel.jsx";
+import Gallery from "./Gallery.jsx";
+import { LaterContext, useLaterValue } from "./Later.jsx";
 import { CallStage, RingCard, VoiceDock, useVoice } from "./Voice.jsx";
 import Settings from "./Settings.jsx";
 import TasksPanel from "./TasksPanel.jsx";
 import CommissionsPanel from "./CommissionsPanel.jsx";
 import { getPrefs, usePrefs } from "../lib/prefs.js";
-import { buzz, playSound } from "../lib/sound.js";
+import { drafts, syncDrafts } from "../lib/draftSync.js";
+import { buzz, loadCustomSound, playSound } from "../lib/sound.js";
 import { setFaviconBadge } from "../lib/favicon.js";
 import { checkVersion } from "../lib/version.js";
 import { applyExpired, expiredIds } from "../lib/expired.js";
@@ -39,6 +42,7 @@ function Messenger({ session, setSession }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [highlight, setHighlight] = useState(null);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [updateReady, setUpdateReady] = useState(false);
   const [channels, setChannels] = useState([]);
@@ -58,6 +62,7 @@ function Messenger({ session, setSession }) {
   const typingTimers = useRef({});
   cacheRef.current = cache;
   activeIdRef.current = activeId;
+  useEffect(() => setGalleryOpen(false), [activeId]);
 
   // Cores de perfil: registradas antes de desenhar, para tudo usar a mesma cor.
   useMemo(() => setCustomColors(users), [users]);
@@ -235,8 +240,12 @@ function Messenger({ session, setSession }) {
       .finally(() => setReady(true));
 
     const next = io("/", { auth: { token } });
+    let draftsLoaded = false;
     next.on("connect", () => {
       setConnected(true);
+      // Rascunhos: na primeira conexão carrega; ao reconectar, pega o que mudou nos outros aparelhos.
+      syncDrafts(token, { replace: draftsLoaded });
+      draftsLoaded = true;
       checkVersion().then((changed) => changed && setUpdateReady(true));
     });
     next.on("disconnect", () => setConnected(false));
@@ -340,6 +349,10 @@ function Messenger({ session, setSession }) {
     });
 
     next.on("game:start", ({ title }) => toast(`🎮 ${title}: tá na hora!`));
+    next.on("draft:update", (draft) => drafts.applyRemote(draft));
+    // Som de notificação próprio: baixa ao entrar e quando muda (em qualquer aparelho).
+    api("/api/me/notify-sound", { token }).then(({ sound }) => loadCustomSound(token, sound?.updatedAt)).catch(() => {});
+    next.on("notify-sound:changed", (sound) => loadCustomSound(token, sound?.updatedAt));
 
     next.on("message:hidden", ({ messageId, conversationId }) => {
       patchMessages(conversationId, (messages) => messages.filter((item) => item.id !== messageId));
@@ -662,6 +675,36 @@ function Messenger({ session, setSession }) {
     return usersById.get(userId)?.status || "available";
   }, [online, voice.rooms, usersById]);
 
+  // "Pra depois": lembretes de mensagens desta pessoa.
+  const [laterItems, setLaterItems] = useState([]);
+  const loadLater = useCallback(() => api("/api/later", { token }).then((data) => setLaterItems(data.items)).catch(() => {}), [token]);
+  const setLater = useCallback(async (messageId, at) => {
+    await api(`/api/messages/${messageId}/later`, { token, method: "POST", json: { at } });
+    await loadLater();
+  }, [token, loadLater]);
+  const cancelLater = useCallback(async (id) => {
+    setLaterItems((current) => current.filter((item) => item.id !== id));
+    await api(`/api/later/${id}`, { token, method: "DELETE" }).catch(() => loadLater());
+  }, [token, loadLater]);
+  const laterValue = useLaterValue(laterItems, setLater, cancelLater);
+  useEffect(() => {
+    if (!socket) return undefined;
+    const onDue = (item) => {
+      loadLater();
+      toast(`⏰ Pra depois · ${item.senderId === me.id ? "Você" : item.senderName.split(" ")[0]}: ${item.preview}`);
+    };
+    socket.on("connect", loadLater);
+    socket.on("later:changed", loadLater);
+    socket.on("later:due", onDue);
+    if (socket.connected) loadLater();
+    return () => {
+      socket.off("connect", loadLater);
+      socket.off("later:changed", loadLater);
+      socket.off("later:due", onDue);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [socket, loadLater]);
+
   if (!ready) {
     return (
       <main className="boot">
@@ -671,6 +714,7 @@ function Messenger({ session, setSession }) {
   }
 
   return (
+    <LaterContext.Provider value={laterValue}>
     <main className={`app ${activeId ? "has-active" : ""} ${prefs.focusMode && activeId ? "focus" : ""} ${infoOpen || searchOpen || tasksOpen || commissionsOpen ? "has-aside" : ""}`}>
       {!connected && <div className="offline-bar">Sem conexão. Tentando reconectar…</div>}
       {connected && updateReady && (
@@ -730,6 +774,7 @@ function Messenger({ session, setSession }) {
           onHighlightDone={() => setHighlight(null)}
           onBack={() => closeLayer(() => setActiveId(null))}
           onInfo={() => openAside("info")}
+          onGallery={() => setGalleryOpen(true)}
           onSearch={() => openAside("search")}
           tasksOpen={tasksOpen}
           onTasks={() => (tasksOpen ? closeLayer(() => setTasksOpen(false)) : openAside("tasks"))}
@@ -762,6 +807,10 @@ function Messenger({ session, setSession }) {
           onOpen={(id) => openConversation(id)}
           onGame={(id) => { setStartDialog({ id, dialog: "game" }); openConversation(id); }}
           onCall={(id) => { openConversation(id); voice.join(id); }}
+          onOpenMessage={(conversationId, messageId) => {
+            openConversation(conversationId);
+            setTimeout(() => setHighlight(messageId), 350);
+          }}
         />
       )}
       {active && tasksOpen && (
@@ -804,6 +853,7 @@ function Messenger({ session, setSession }) {
             setSearchOpen(false);
           })}
           onJump={(messageId) => setHighlight(messageId)}
+          onOpenGallery={() => setGalleryOpen(true)}
           onOpenTasks={() => openAside("tasks")}
           presenceOf={presenceOf}
           onOpenCommissions={() => openAside("commissions")}
@@ -841,7 +891,20 @@ function Messenger({ session, setSession }) {
       )}
       <RingCard voice={voice} />
       <CallStage voice={voice} conversations={callTargets} />
+      {galleryOpen && active && (
+        <Gallery
+          token={token}
+          conversation={active.conversation}
+          meId={me.id}
+          onClose={() => setGalleryOpen(false)}
+          onJump={(messageId) => {
+            setGalleryOpen(false);
+            setHighlight(messageId);
+          }}
+        />
+      )}
       <Toasts items={toasts} />
     </main>
+    </LaterContext.Provider>
   );
 }

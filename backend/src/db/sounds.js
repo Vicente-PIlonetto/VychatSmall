@@ -6,7 +6,7 @@ import { db } from "./database.js";
 
 export const MAX_SOUNDS = 60;
 export const MAX_SOUND_BYTES = 512 * 1024;
-const AUDIO_TYPES = new Set(["audio/mpeg", "audio/mp3", "audio/ogg", "audio/wav", "audio/x-wav", "audio/wave", "audio/webm", "audio/mp4", "audio/x-m4a", "audio/aac"]);
+export const AUDIO_TYPES = new Set(["audio/mpeg", "audio/mp3", "audio/ogg", "audio/wav", "audio/x-wav", "audio/wave", "audio/webm", "audio/mp4", "audio/x-m4a", "audio/aac"]);
 
 const publicSound = (row) => ({ id: row.id, name: row.name, emoji: row.emoji, uploadedBy: row.uploaded_by, createdAt: row.created_at });
 

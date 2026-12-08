@@ -5,7 +5,7 @@ import { nameColor } from "../lib/format.js";
 import { ACCENTS, BLUR_OPTIONS, THEMES, WALLPAPERS, usePrefs } from "../lib/prefs.js";
 import { disablePush, enablePush, isIos, pushStatus, testNotification } from "../lib/push.js";
 import { IconButton, Spinner } from "../ui/index.jsx";
-import { playSound } from "../lib/sound.js";
+import { CUSTOM_MAX_SECONDS, NOTIFY_SOUNDS, loadCustomSound, playSound } from "../lib/sound.js";
 import { keyLabel } from "../lib/keys.js";
 import { promptInstall, useInstall } from "../lib/install.js";
 import { PhotoPicker } from "./Sidebar.jsx";
@@ -428,14 +428,57 @@ function Notifications({ token, toast, onPushChange }) {
           )}
         </>
       )}
-      <SoundToggle />
+      <SoundToggle token={token} toast={toast} />
       {isIos() && status !== "install" && <p className="hint">No iPhone, as notificações só chegam pelo app instalado na tela de início.</p>}
     </section>
   );
 }
 
-function SoundToggle() {
+function SoundToggle({ token, toast }) {
   const [prefs, setPrefs] = usePrefs();
+  const [mine, setMine] = useState(undefined);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef(null);
+  useEffect(() => {
+    api("/api/me/notify-sound", { token }).then(({ sound }) => setMine(sound)).catch(() => setMine(null));
+  }, [token]);
+
+  function choose(style) {
+    setPrefs({ notifySound: style, sounds: true });
+    setTimeout(() => playSound("message", style), 60);
+  }
+
+  async function upload(file) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      // Confere se dá para tocar antes de mandar, e avisa se for longo.
+      const audio = new (window.AudioContext || window.webkitAudioContext)();
+      const buffer = await audio.decodeAudioData(await file.arrayBuffer()).catch(() => null);
+      audio.close?.();
+      if (!buffer) throw new Error("Não consegui tocar esse arquivo. Tente mp3, ogg, wav ou m4a.");
+      const body = new FormData();
+      body.append("file", file);
+      const { sound } = await api("/api/me/notify-sound", { token, method: "PUT", body });
+      setMine(sound);
+      await loadCustomSound(token, sound.updatedAt);
+      choose("custom");
+      toast(buffer.duration > CUSTOM_MAX_SECONDS ? `Pronto! Ele tem ${Math.round(buffer.duration)}s; toca só os primeiros ${CUSTOM_MAX_SECONDS}.` : "Pronto! Esse é o seu som agora.");
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function remove() {
+    await api("/api/me/notify-sound", { token, method: "DELETE" }).catch(() => {});
+    setMine(null);
+    loadCustomSound(token, null);
+    if (prefs.notifySound === "custom") setPrefs({ notifySound: "vy" });
+  }
+
   return (
     <>
     <div className="setting-row">
@@ -451,6 +494,41 @@ function SoundToggle() {
         <Toggle on={prefs.sounds} label="Sons" onChange={() => setPrefs({ sounds: !prefs.sounds })} />
       </span>
     </div>
+    {prefs.sounds && (
+      <div className="setting-row column notify-sound-pick">
+        <span>
+          <strong>Som das mensagens</strong>
+          <small>Toque para ouvir e escolher. O personalizado vale em todos os seus aparelhos.</small>
+        </span>
+        <div className="sound-choices" role="radiogroup" aria-label="Som das mensagens">
+          {NOTIFY_SOUNDS.map(([id, label]) => (
+            <button
+              key={id}
+              role="radio"
+              aria-checked={(prefs.notifySound || "vy") === id}
+              className={(prefs.notifySound || "vy") === id ? "on" : ""}
+              disabled={id === "custom" && !mine}
+              title={id === "custom" && !mine ? "Envie um som primeiro" : undefined}
+              onClick={() => choose(id)}
+            >{label}</button>
+          ))}
+        </div>
+        <div className="custom-sound">
+          <input ref={fileRef} type="file" accept="audio/*" hidden onChange={(event) => upload(event.target.files?.[0])} />
+          {mine ? (
+            <>
+              <span className="custom-sound-name ellipsis">🎵 {mine.name}</span>
+              <button className="btn ghost small" onClick={() => playSound("message", "custom")}>Ouvir</button>
+              <button className="btn ghost small" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? <Spinner size={14} /> : "Trocar"}</button>
+              <button className="btn ghost small danger" onClick={remove}>Remover</button>
+            </>
+          ) : (
+            <button className="btn ghost small" disabled={busy || mine === undefined} onClick={() => fileRef.current?.click()}>{busy ? <Spinner size={14} /> : "Enviar meu som"}</button>
+          )}
+          <small>mp3, ogg, wav ou m4a · até 512 KB · toca até {CUSTOM_MAX_SECONDS}s</small>
+        </div>
+      </div>
+    )}
     {prefs.sounds && (
       <div className="sound-samples">
         {[["message", "Mensagem"], ["mention", "Te marcaram"], ["active", "Conversa aberta"], ["sent", "Enviar"]].map(([kind, label]) => (

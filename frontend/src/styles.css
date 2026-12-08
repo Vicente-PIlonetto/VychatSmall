@@ -118,7 +118,7 @@ h1, h2, h3, p { margin: 0; }
   display: grid;
   place-items: center;
 }
-.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .avatar-initials { font-weight: 400; font-size: calc(var(--size) * 0.4); color: #fff; letter-spacing: -0.01em; }
 .avatar-online {
   position: absolute;
@@ -461,6 +461,7 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--panel-4); f
 
 .messages { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .messages-inner { display: flex; flex-direction: column; padding: 8px 5% 16px; min-height: 100%; }
+.day-group { display: flex; flex-direction: column; }
 .older-loader { display: grid; place-items: center; padding: 14px; color: var(--ink-3); }
 .chat-start { align-self: center; margin: 18px 0 8px; color: var(--ink-3); font-size: 13px; }
 .day-chip { position: sticky; top: 8px; z-index: 3; display: grid; place-items: center; margin: 12px 0 6px; pointer-events: none; }

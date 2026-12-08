@@ -142,7 +142,11 @@ export function migrate() {
     ["messages", "reply_expired INTEGER NOT NULL DEFAULT 0"],
     ["messages", "link_preview TEXT"],
     ["users", "color TEXT"],
-    ["users", "cover_url TEXT"]
+    ["users", "cover_url TEXT"],
+    ["users", "notify_sound_path TEXT"],
+    ["users", "notify_sound_type TEXT"],
+    ["users", "notify_sound_name TEXT"],
+    ["users", "notify_sound_at TEXT"]
   ].forEach(([table, column]) => addColumn(table, column));
   // Ferramentas de trabalho: ao criar a coluna, liga onde já há pendências ou comissões.
   const hadWorkTools = db.prepare("SELECT 1 FROM pragma_table_info('conversations') WHERE name = 'work_tools'").get();
@@ -262,6 +266,31 @@ export function migrate() {
     );
 
     CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON messages(conversation_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS drafts (
+      user_id TEXT NOT NULL,
+      conversation_id TEXT NOT NULL,
+      text TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, conversation_id),
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS message_later (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      conversation_id TEXT NOT NULL,
+      remind_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      fired_at TEXT,
+      UNIQUE (user_id, message_id),
+      FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE,
+      FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_message_later_due ON message_later(fired_at, remind_at);
   `);
 
   // Colunas de tabelas criadas no bloco acima.

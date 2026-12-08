@@ -17,6 +17,7 @@ import { announceNewMessage } from "./notify.js";
 import { dueGames } from "./db/games.js";
 import { getMessage } from "./db/repository.js";
 import { sendPush } from "./push.js";
+import { dueLater } from "./db/personal.js";
 
 migrate();
 
@@ -56,6 +57,11 @@ setInterval(() => {
     notify.forEach((userId) => io.to(`user:${userId}`).emit("game:start", { messageId, conversationId, title }));
     const updated = getMessage(messageId);
     if (updated) io.to(conversationId).emit("message:updated", updated);
+  });
+  // "Pra depois": lembra a pessoa da mensagem marcada.
+  dueLater().forEach(({ userId, item }) => {
+    sendPush([userId], { title: "⏰ Pra depois", body: `${item.senderId === userId ? "Você" : item.senderName}: ${item.preview}`.slice(0, 180), icon: "/icons/icon-192.png", tag: `later-${item.id}`, conversationId: item.conversationId });
+    io.to(`user:${userId}`).emit("later:due", item);
   });
 }, 15000);
 

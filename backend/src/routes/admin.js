@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { authenticate, requireAdmin, signToken } from "../middleware/auth.js";
 import { loginLimiter } from "../middleware/rateLimit.js";
 import { createUser, deleteUser, findUserById, findUserByUsername, listUsers, updateUser, userPublic } from "../db/repository.js";
+import { usageReport } from "../db/usage.js";
 import { audit, createInvite, listAudit, listInvites, revokeInvite, revokeSessions, storageReport } from "../db/security.js";
 
 export function adminApiRouter() {
@@ -82,6 +83,7 @@ export function adminApiRouter() {
   router.get("/audit", authenticate, requireAdmin, (_req, res) => res.json({ entries: listAudit() }));
 
   router.get("/storage", authenticate, requireAdmin, (_req, res) => res.json(storageReport()));
+  router.get("/usage", authenticate, requireAdmin, (_req, res) => res.json(usageReport()));
 
   return router;
 }

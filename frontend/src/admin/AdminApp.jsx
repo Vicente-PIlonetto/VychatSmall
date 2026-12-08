@@ -6,6 +6,7 @@ import { usePrefs } from "../lib/prefs.js";
 import { lastSeenLabel } from "../lib/format.js";
 import { Avatar, Dialog, IconButton, Spinner, Toasts, useToasts } from "../ui/index.jsx";
 import Login, { Logo } from "../chat/Login.jsx";
+import Usage from "./Usage.jsx";
 
 const EMPTY = { username: "", displayName: "", password: "", role: "user" };
 
@@ -64,7 +65,7 @@ export default function AdminApp() {
       </header>
 
       <nav className="admin-tabs">
-        {[["accounts", "Contas"], ["invites", "Convites"], ["audit", "Registro"], ["storage", "Armazenamento"]].map(([id, label]) => (
+        {[["accounts", "Contas"], ["usage", "Uso"], ["invites", "Convites"], ["audit", "Registro"], ["storage", "Armazenamento"]].map(([id, label]) => (
           <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
         ))}
       </nav>
@@ -72,6 +73,7 @@ export default function AdminApp() {
       {tab === "invites" && <Invites token={session.token} toast={toast} />}
       {tab === "audit" && <Audit token={session.token} />}
       {tab === "storage" && <Storage token={session.token} />}
+      {tab === "usage" && <Usage token={session.token} onStorage={() => setTab("storage")} />}
 
       {tab === "accounts" && <section className="admin-body">
         <div className="admin-head">

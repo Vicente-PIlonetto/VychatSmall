@@ -36,6 +36,25 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
+// Efeito máximo: uma luz atrás do vidro segue o mouse (só transform, sem recalcular estilo).
+const cursorLight = document.querySelector(".cursor-light");
+if (cursorLight && window.matchMedia("(pointer: fine)").matches) {
+  let frame = 0;
+  let x = 0;
+  let y = 0;
+  window.addEventListener("pointermove", (event) => {
+    x = event.clientX;
+    y = event.clientY;
+    if (frame || document.documentElement.dataset.fx !== "max") return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      cursorLight.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      cursorLight.classList.add("on");
+    });
+  }, { passive: true });
+  document.documentElement.addEventListener("pointerleave", () => cursorLight.classList.remove("on"));
+}
+
 const path = window.location.pathname;
 const invite = path.match(/^\/convite\/([\w-]+)/);
 createRoot(document.getElementById("root")).render(

@@ -79,37 +79,41 @@ export function pinMessage(messageId, userId, pinned) {
 
 const URL_RE = /https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g;
 
-export function conversationLibrary(conversationId, userId, type, before = null) {
+export function conversationLibrary(conversationId, userId, type, before = null, sender = null) {
   if (!isMember(conversationId, userId)) return null;
-  const params = { conversationId, userId, before, limit: 60 };
+  // Cursor "data|id": várias fotos na mesma mensagem não somem na virada da página.
+  const [beforeAt = null, beforeId = null] = before ? String(before).split("|") : [];
+  const params = { conversationId, userId, before: beforeAt, beforeId: beforeId || null, sender: sender || null, limit: 60 };
   if (type === "links") {
     const rows = db.prepare(`
-      SELECT m.id, m.content, m.created_at, m.sender_id, u.display_name AS sender_name
+      SELECT m.id, m.rowid AS seq, m.content, m.created_at, m.sender_id, u.display_name AS sender_name
       FROM messages m
       JOIN users u ON u.id = m.sender_id
       JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = @userId
       WHERE m.conversation_id = @conversationId AND m.kind = 'text' AND m.content LIKE '%http%' AND ${VISIBLE}
-        AND (@before IS NULL OR m.created_at < @before)
-      ORDER BY m.created_at DESC LIMIT @limit
+        AND (@sender IS NULL OR m.sender_id = @sender)
+        AND (@before IS NULL OR m.created_at < @before OR (m.created_at = @before AND @beforeId IS NOT NULL AND m.rowid < CAST(@beforeId AS INTEGER)))
+      ORDER BY m.created_at DESC, m.rowid DESC LIMIT @limit
     `).all(params);
     return {
       items: rows.flatMap((row) => (row.content.match(URL_RE) || []).map((url) => ({
-        messageId: row.id, url, createdAt: row.created_at, senderName: row.sender_name
+        messageId: row.id, url, createdAt: row.created_at, senderId: row.sender_id, senderName: row.sender_name
       }))),
-      next: rows.length === params.limit ? rows[rows.length - 1].created_at : null
+      next: rows.length === params.limit ? `${rows[rows.length - 1].created_at}|${rows[rows.length - 1].seq}` : null
     };
   }
   const media = type === "media";
   const rows = db.prepare(`
-    SELECT a.*, m.created_at AS message_created_at, m.id AS message_id, u.display_name AS sender_name
+    SELECT a.*, a.rowid AS seq, m.created_at AS message_created_at, m.id AS message_id, m.sender_id, u.display_name AS sender_name
     FROM attachments a
     JOIN messages m ON m.id = a.message_id
     JOIN users u ON u.id = m.sender_id
     JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = @userId
     WHERE m.conversation_id = @conversationId AND ${VISIBLE}
       AND ${media ? "(a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%')" : "NOT (a.mime_type LIKE 'image/%' OR a.mime_type LIKE 'video/%' OR a.mime_type LIKE 'audio/%')"}
-      AND (@before IS NULL OR m.created_at < @before)
-    ORDER BY m.created_at DESC LIMIT @limit
+      AND (@sender IS NULL OR m.sender_id = @sender)
+      AND (@before IS NULL OR m.created_at < @before OR (m.created_at = @before AND @beforeId IS NOT NULL AND a.rowid < CAST(@beforeId AS INTEGER)))
+    ORDER BY m.created_at DESC, a.rowid DESC LIMIT @limit
   `).all(params);
   return {
     items: rows.map((row) => ({
@@ -121,9 +125,10 @@ export function conversationLibrary(conversationId, userId, type, before = null)
       kind: row.mime_type.startsWith("image/") ? "image" : row.mime_type.startsWith("video/") ? "video" : "file",
       url: `/api/files/${row.id}`,
       createdAt: row.message_created_at,
+      senderId: row.sender_id,
       senderName: row.sender_name
     })),
-    next: rows.length === params.limit ? rows[rows.length - 1].message_created_at : null
+    next: rows.length === params.limit ? `${rows[rows.length - 1].message_created_at}|${rows[rows.length - 1].seq}` : null
   };
 }
 

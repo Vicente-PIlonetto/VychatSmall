@@ -24,6 +24,7 @@ import { setWorkTools } from "../db/workTools.js";
 import { attachPreview, clearPreview } from "../db/linkPreviews.js";
 import { previewImagePath } from "../db/previewFiles.js";
 import { extractFirstUrl } from "../linkPreview.js";
+import { cancelLater, clearNotifySound, getNotifySound, listDrafts, listLater, saveDraft, setLater, setNotifySound } from "../db/personal.js";
 import { conversationLibrary, forwardMessage, listPinnedMessages, messagesAround, pinMessage, searchMessages } from "../db/work.js";
 import { createCommission, deleteCommission, listCommissions, updateCommission } from "../db/commissions.js";
 import {
@@ -77,6 +78,18 @@ const soundUpload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => {
       const dir = path.join(config.uploadDir, "sounds");
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (_req, file, cb) => cb(null, `${Date.now()}-${uuid()}${path.extname(file.originalname).replace(/[^.\w]/g, "").slice(0, 8)}`)
+  }),
+  limits: { fileSize: MAX_SOUND_BYTES, files: 1 }
+});
+
+const notifySoundUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      const dir = path.join(config.uploadDir, "notify-sounds");
       fs.mkdirSync(dir, { recursive: true });
       cb(null, dir);
     },
@@ -400,9 +413,68 @@ export function apiRouter(io) {
 
   router.get("/conversations/:id/library", authenticate, (req, res) => {
     const type = ["media", "docs", "links"].includes(req.query.type) ? req.query.type : "media";
-    const result = conversationLibrary(req.params.id, req.user.id, type, req.query.before || null);
+    const result = conversationLibrary(req.params.id, req.user.id, type, req.query.before || null, req.query.sender || null);
     if (!result) return res.status(404).json({ error: "Conversa não encontrada." });
     res.json(result);
+  });
+
+  /* ── Som de notificação próprio ── */
+
+  router.get("/me/notify-sound", authenticate, (req, res) => {
+    const sound = getNotifySound(req.user.id);
+    res.json({ sound: sound ? { name: sound.name, updatedAt: sound.updatedAt } : null });
+  });
+
+  router.get("/me/notify-sound/file", authenticate, (req, res) => {
+    const sound = getNotifySound(req.user.id);
+    if (!sound || !fs.existsSync(sound.path)) return res.status(404).json({ error: "Sem som próprio." });
+    res.type(sound.mimeType).set("Cache-Control", "private, max-age=0").sendFile(path.resolve(sound.path));
+  });
+
+  router.put("/me/notify-sound", authenticate, (req, res) => {
+    notifySoundUpload.single("file")(req, res, (error) => {
+      if (error) return res.status(400).json({ error: error.code === "LIMIT_FILE_SIZE" ? "Som grande demais: até 512 KB." : "Não foi possível enviar o som." });
+      const result = setNotifySound(req.user.id, req.file);
+      if (result.error) return res.status(400).json(result);
+      io.to(`user:${req.user.id}`).emit("notify-sound:changed", result.sound);
+      res.json(result);
+    });
+  });
+
+  router.delete("/me/notify-sound", authenticate, (req, res) => {
+    clearNotifySound(req.user.id);
+    io.to(`user:${req.user.id}`).emit("notify-sound:changed", null);
+    res.json({ ok: true });
+  });
+
+  /* ── Rascunhos sincronizados ── */
+
+  router.get("/drafts", authenticate, (req, res) => res.json({ drafts: listDrafts(req.user.id) }));
+
+  router.put("/drafts/:conversationId", authenticate, json, (req, res) => {
+    const draft = saveDraft(req.user.id, req.params.conversationId, req.body?.text);
+    if (!draft) return res.status(404).json({ error: "Conversa não encontrada." });
+    // Os outros aparelhos da pessoa recebem; quem mandou se reconhece pelo clientId.
+    io.to(`user:${req.user.id}`).emit("draft:update", { ...draft, clientId: String(req.body?.clientId || "") });
+    res.json({ draft });
+  });
+
+  /* ── "Pra depois" ── */
+
+  router.get("/later", authenticate, (req, res) => res.json({ items: listLater(req.user.id) }));
+
+  router.post("/messages/:id/later", authenticate, json, (req, res) => {
+    const result = setLater(req.user.id, req.params.id, req.body?.at);
+    if (!result) return res.status(404).json({ error: "Mensagem não encontrada." });
+    if (result.error) return res.status(400).json(result);
+    io.to(`user:${req.user.id}`).emit("later:changed");
+    res.status(201).json(result);
+  });
+
+  router.delete("/later/:id", authenticate, (req, res) => {
+    if (!cancelLater(req.user.id, req.params.id)) return res.status(404).json({ error: "Lembrete não encontrado." });
+    io.to(`user:${req.user.id}`).emit("later:changed");
+    res.json({ ok: true });
   });
 
   router.get("/search", authenticate, (req, res) => {

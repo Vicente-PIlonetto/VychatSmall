@@ -27,7 +27,8 @@ import {
 import { api, fileUrl } from "../lib/api.js";
 import { dayLabel, DELETE_FOR_ALL_WINDOW_MS, EDIT_WINDOW_MS, formatTime, lastSeenLabel, nameColor, sameDay } from "../lib/format.js";
 import { Avatar, Dialog, IconButton, MenuItem, PopMenu, Spinner } from "../ui/index.jsx";
-import { Check, Gamepad2, Timer } from "lucide-react";
+import { AlarmClock, Check, Gamepad2, Images, MessageSquareText, Mic, Paperclip, Timer } from "lucide-react";
+import { LaterChip, LaterDialog, LaterList, useLater } from "./Later.jsx";
 import Message, { receiptFor } from "./Message.jsx";
 import { seenLine } from "../lib/receipts.js";
 import EmojiPicker from "../ui/EmojiPicker.jsx";
@@ -51,7 +52,7 @@ const HOME_MODES = {
 };
 
 /* Tela inicial: saudação, atalhos e as conversas recentes, no lugar do logo parado. */
-export function EmptyChat({ loading, me, conversations = [], online, onOpen, onGame, onCall }) {
+export function EmptyChat({ loading, me, conversations = [], online, onOpen, onGame, onCall, onOpenMessage }) {
   const [mode, setMode] = useState(null);
   if (loading || !me) return <section className="chat empty-chat"><Spinner size={28} /></section>;
   const recent = [...conversations]
@@ -104,6 +105,7 @@ export function EmptyChat({ loading, me, conversations = [], online, onOpen, onG
             })}
           </div>
         </div>
+        {!mode && <LaterList conversations={conversations} meId={me.id} onOpenMessage={onOpenMessage} />}
         <p className="kbd-hint"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> nova conversa · <kbd>Esc</kbd> fecha a conversa</p>
       </div>
     </section>
@@ -121,6 +123,8 @@ export default function ChatView(props) {
   const [editing, setEditing] = useState(null);
   const [menu, setMenu] = useState(null);
   const [headerMenu, setHeaderMenu] = useState(null);
+  const [laterFor, setLaterFor] = useState(null);
+  const later = useLater();
   const [toDelete, setToDelete] = useState(null);
   const [viewer, setViewer] = useState(null);
   const [newBelow, setNewBelow] = useState(0);
@@ -303,7 +307,7 @@ export default function ChatView(props) {
   let subtitle;
   if (typers.length) {
     const action = typers[0].recording ? "gravando áudio…" : "digitando…";
-    subtitle = <span className="typing-line">{isGroup ? `${typers.map((item) => item.name.split(" ")[0]).join(", ")} ${typers.length > 1 ? "estão" : "está"} ${action}` : action}</span>;
+    subtitle = <span className={`typing-line ${typers[0].recording ? "is-recording" : ""}`}>{typers[0].recording && <Mic size={13} className="typing-mic" />}{isGroup ? `${typers.map((item) => item.name.split(" ")[0]).join(", ")} ${typers.length > 1 ? "estão" : "está"} ${action}` : action}</span>;
   } else if (isGroup) {
     subtitle = [...conversation.members.filter((member) => member.id !== me.id).map((member) => member.displayName.split(" ")[0]), "Você"].join(", ");
   } else if (peer) {
@@ -355,7 +359,12 @@ export default function ChatView(props) {
       onDragOver={(event) => {
         if ([...event.dataTransfer.types].includes("Files")) {
           event.preventDefault();
-          setDragging(true);
+          const items = [...event.dataTransfer.items].filter((item) => item.kind === "file");
+          const images = items.filter((item) => /^image\/(jpeg|png|webp|bmp)$/.test(item.type)).length;
+          setDragging((current) => (current && current.count === items.length && current.images === images ? current : { count: items.length, images }));
+          const box = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.style.setProperty("--drop-x", `${event.clientX - box.left}px`);
+          event.currentTarget.style.setProperty("--drop-y", `${event.clientY - box.top}px`);
         }
       }}
       onDragLeave={(event) => {
@@ -364,7 +373,7 @@ export default function ChatView(props) {
       onDrop={(event) => {
         event.preventDefault();
         setDragging(false);
-        composerRef.current?.addFiles(event.dataTransfer.files);
+        composerRef.current?.addFiles(event.dataTransfer.files, { edit: true });
       }}
     >
       <header className="chat-header">
@@ -422,7 +431,9 @@ export default function ChatView(props) {
               {isGroup ? "Início do grupo." : `Início da conversa com ${conversation.title}.`}
             </div>
           )}
-          {rows.map((row) => {
+          {groupByDay(rows).map((group) => (
+          <section key={group.key} className="day-group">
+          {group.rows.map((row) => {
             if (row.type === "day") return <div key={row.key} className="day-chip"><span>{row.label}</span></div>;
             if (row.type === "unread") {
               return <div key={row.key} className="unread-divider"><span>{row.count} {row.count === 1 ? "mensagem não lida" : "mensagens não lidas"}</span></div>;
@@ -456,6 +467,7 @@ export default function ChatView(props) {
                 callActive={Boolean(props.voice.rooms[conversation.id])}
                 onDiscard={props.onDiscard}
               />
+              {later.byMessage.has(message.id) && <LaterChip item={later.byMessage.get(message.id)} mine={mine} />}
               {seen?.messageId === message.id && (
                 <div className={`seen-line ${seen.seenBy.length ? "is-seen" : ""}`} aria-live="polite">
                   {isGroup && seen.seenBy.length > 0 && (
@@ -472,11 +484,27 @@ export default function ChatView(props) {
               </React.Fragment>
             );
           })}
-          {typers.length > 0 && (
-            <div className="msg-row theirs typing-bubble-row">
-              <div className="bubble typing-bubble"><i /><i /><i /></div>
-            </div>
-          )}
+          </section>
+          ))}
+          {typers.length > 0 && (() => {
+            const recorders = typers.filter((item) => item.recording);
+            if (!recorders.length) {
+              return (
+                <div className="msg-row theirs typing-bubble-row">
+                  <div className="bubble typing-bubble"><i /><i /><i /></div>
+                </div>
+              );
+            }
+            return (
+              <div className="msg-row theirs typing-bubble-row">
+                <div className="bubble recording-bubble" role="status">
+                  <span className="rec-mic"><Mic size={16} /></span>
+                  <span className="rec-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+                  <span className="rec-label">{isGroup ? `${recorders.map((item) => item.name.split(" ")[0]).join(", ")} gravando` : "gravando áudio"}</span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -517,7 +545,17 @@ export default function ChatView(props) {
       />
 
       {dragging && (
-        <div className="drop-zone"><div>Solte para anexar</div></div>
+        <div className="drop-zone">
+          <div>
+            <span className="drop-icon"><Paperclip size={30} /></span>
+            <strong>Solte para anexar</strong>
+            <small>
+              {dragging.count === 1 && dragging.images === 1
+                ? "A foto abre no editor para cortar, desenhar ou borrar."
+                : dragging.count > 1 ? `${dragging.count} arquivos vão para a bandeja.` : "O arquivo vai para a bandeja."}
+            </small>
+          </div>
+        </div>
       )}
 
       {menu && (
@@ -573,6 +611,11 @@ export default function ChatView(props) {
                   }
                 }}>Criar figurinha</MenuItem>
               )}
+              {!menu.message.deletedAt && !menu.message.pending && (
+                <MenuItem icon={<AlarmClock size={17} />} onClick={() => { setLaterFor(menu.message); setMenu(null); }}>
+                  {later.byMessage.has(menu.message.id) ? "Pra depois (trocar horário)" : "Pra depois"}
+                </MenuItem>
+              )}
               {!menu.message.deletedAt && conversation.workTools && (
                 <MenuItem icon={<ListChecks size={17} />} onClick={() => {
                   const source = menu.message;
@@ -593,6 +636,7 @@ export default function ChatView(props) {
       {headerMenu && (
         <PopMenu x={headerMenu.x} y={headerMenu.y} onClose={() => setHeaderMenu(null)}>
           <MenuItem icon={<Info size={17} />} onClick={() => { setHeaderMenu(null); props.onInfo(); }}>{isGroup ? "Dados do grupo" : "Dados do contato"}</MenuItem>
+          <MenuItem icon={<Images size={17} />} onClick={() => { setHeaderMenu(null); props.onGallery(); }}>Galeria: fotos, arquivos e links</MenuItem>
           {conversation.workTools && (
             <MenuItem className="menu-mobile-only" icon={<ListChecks size={17} />} onClick={() => { setHeaderMenu(null); props.onTasks(); }}>
               Pendências{summary?.tasks?.open > 0 ? ` (${summary.tasks.open})` : ""}
@@ -631,6 +675,8 @@ export default function ChatView(props) {
         />
       )}
 
+      {laterFor && <LaterDialog message={laterFor} meId={me.id} onClose={() => setLaterFor(null)} toast={toast} />}
+
       {viewer != null && viewer >= 0 && mediaList[viewer] && (
         <MediaViewer
           items={mediaList}
@@ -649,7 +695,7 @@ export default function ChatView(props) {
   );
 }
 
-function MediaViewer({ items, index, token, meId, onIndex, onClose, onReply }) {
+export function MediaViewer({ items, index, token, meId, onIndex, onClose, onReply, onJump }) {
   const { file, message } = items[index];
   const src = file.localUrl || fileUrl(file, token);
 
@@ -675,7 +721,8 @@ function MediaViewer({ items, index, token, meId, onIndex, onClose, onReply }) {
           <small>{dayLabel(message.createdAt)} às {formatTime(message.createdAt)}</small>
         </div>
         <div className="viewer-actions">
-          <IconButton label="Responder" onClick={() => onReply(message)}><Reply size={20} /></IconButton>
+          {onJump && <IconButton label="Ir para a mensagem" onClick={() => onJump(message)}><MessageSquareText size={20} /></IconButton>}
+          {onReply && <IconButton label="Responder" onClick={() => onReply(message)}><Reply size={20} /></IconButton>}
           <a className="icon-btn" href={fileUrl(file, token, true)} download={file.originalName} aria-label="Baixar" title="Baixar"><Download size={20} /></a>
           <IconButton label="Fechar" onClick={onClose}><X size={22} /></IconButton>
         </div>
@@ -763,4 +810,15 @@ function ForwardDialog({ token, message, conversations, currentId, onClose, toas
       </div>
     </Dialog>
   );
+}
+
+// Cada dia vira um bloco: o chip de data fica preso só dentro do seu dia
+// e é empurrado pelo do dia seguinte, em vez de parar em cima dele.
+function groupByDay(rows) {
+  const groups = [];
+  for (const row of rows) {
+    if (row.type === "day" || !groups.length) groups.push({ key: row.type === "day" ? row.key : "start", rows: [] });
+    groups[groups.length - 1].rows.push(row);
+  }
+  return groups;
 }

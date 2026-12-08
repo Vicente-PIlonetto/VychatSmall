@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { BarChart3, CalendarClock, FileText, Gamepad2, Image as ImageIcon, Mic, Paperclip, Pencil, Send, Smile, Square, Trash2, X, Users } from "lucide-react";
+import { BarChart3, CalendarClock, Crop, FileText, Gamepad2, Image as ImageIcon, Mic, Paperclip, Pencil, Send, Smile, Square, Trash2, X, Users } from "lucide-react";
 import EmojiPicker from "../ui/EmojiPicker.jsx";
 import { startRecorder } from "../lib/audio.js";
 import { fileSize, formatDuration, nameColor } from "../lib/format.js";
@@ -8,14 +8,17 @@ import { GameDialog, PollDialog, ScheduleDialog, ScheduledBar } from "./Extras.j
 import { EVERYONE, mentionCandidates } from "../lib/mentions.js";
 import { getPrefs } from "../lib/prefs.js";
 import { MediaIcon, plainText, VoicePlayer } from "./Message.jsx";
+import ImageEditor from "./ImageEditor.jsx";
+import { isEditableImage } from "../lib/crop.js";
+import { drafts } from "../lib/draftSync.js";
 
 // Rascunhos por conversa, mantidos enquanto a aba estiver aberta (como no WhatsApp).
-const drafts = new Map();
 const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
 
 const Composer = forwardRef(function Composer({ startDialog = null, onDialogStarted, members = [], isGroup = false, token, conversationId, meId, socket, replyTo, editing, onCancelContext, onSend, onEdit, onEditLast, toast }, ref) {
   const [text, setText] = useState(() => drafts.get(conversationId) || "");
   const [files, setFiles] = useState([]);
+  const [editingImage, setEditingImage] = useState(null);
   const [recording, setRecording] = useState(null);
   const [seconds, setSeconds] = useState(0);
   const [levels, setLevels] = useState(() => Array(28).fill(0.1));
@@ -35,7 +38,7 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
 
   useImperativeHandle(ref, () => ({
     focus: () => inputRef.current?.focus(),
-    addFiles: (list) => addFiles(list),
+    addFiles: (list, options) => addFiles(list, options),
     setText: (value) => {
       setText(value);
       requestAnimationFrame(() => {
@@ -51,7 +54,10 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
     if (!isTouch()) inputRef.current?.focus();
     return () => {
       stopTyping();
-      recordTimer.current && clearInterval(recordTimer.current);
+      if (recordTimer.current) {
+        clearInterval(recordTimer.current);
+        socket?.emit("typing", { conversationId, recording: false });
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -59,6 +65,11 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
   useEffect(() => {
     if (!editing) drafts.set(conversationId, text);
   }, [text, conversationId, editing]);
+
+  // Rascunho digitado em outro aparelho chega aqui.
+  useEffect(() => drafts.subscribe((id, value, remote) => {
+    if (remote && id === conversationId && !editing) setText(value);
+  }), [conversationId, editing]);
 
   useEffect(() => {
     if (replyTo || editing) inputRef.current?.focus();
@@ -88,9 +99,16 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
     typingRef.current.sent = 0;
   }
 
-  function addFiles(list) {
+  function addFiles(list, { edit = false } = {}) {
     const incoming = [...list].filter(Boolean);
     if (!incoming.length) return;
+    // Uma foto só, solta na conversa: já abre o editor.
+    if (edit && incoming.length === 1 && isEditableImage(incoming[0])) {
+      const [one] = incoming;
+      const existing = files.findIndex(({ file }) => `${file.name}:${file.size}:${file.type}` === `${one.name}:${one.size}:${one.type}`);
+      const index = existing >= 0 ? existing : files.length;
+      if (index < 10) setEditingImage(index);
+    }
     setFiles((current) => {
       const seen = new Set(current.map(({ file }) => `${file.name}:${file.size}:${file.type}`));
       const fresh = incoming
@@ -111,7 +129,7 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
     if (!text.trim() && files.length === 0) return;
     onSend({ text: text.replace(/\s+$/u, ""), files: files.map(({ file }) => file), replyTo });
     setText("");
-    drafts.delete(conversationId);
+    drafts.clear(conversationId);
     files.forEach(({ url }) => url && URL.revokeObjectURL(url));
     setFiles([]);
     stopTyping();
@@ -198,7 +216,13 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
       setSeconds(0);
       socket?.emit("typing", { conversationId, recording: true });
       const started = Date.now();
+      let pinged = started;
       recordTimer.current = setInterval(() => {
+        // Quem está do outro lado apaga o aviso depois de 6 s sem notícia: renova enquanto grava.
+        if (Date.now() - pinged > 3500) {
+          pinged = Date.now();
+          socket?.emit("typing", { conversationId, recording: true });
+        }
         setSeconds(Math.floor((Date.now() - started) / 1000));
         setLevels((current) => [...current.slice(1), Math.max(0.08, recorder.level())]);
       }, 120);
@@ -210,6 +234,7 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
   // Para a gravação: send=true envia direto, false descarta, "review" deixa ouvir antes.
   function finishRecording(mode) {
     clearInterval(recordTimer.current);
+    recordTimer.current = null;
     socket?.emit("typing", { conversationId, recording: false });
     if (!recording) return;
     if (mode === false) {
@@ -292,7 +317,14 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
         <div className="tray">
           {files.map(({ file, url }, index) => (
             <div key={`${file.name}-${index}`} className="tray-item">
-              {url && file.type.startsWith("image/") ? <img src={url} alt="" /> : url ? <video src={url} muted /> : (
+              {url && file.type.startsWith("image/") ? (
+                isEditableImage(file) ? (
+                  <button className="tray-edit" onClick={() => setEditingImage(index)} aria-label="Editar imagem" title="Editar / cortar">
+                    <img src={url} alt="" />
+                    <span><Crop size={14} /></span>
+                  </button>
+                ) : <img src={url} alt="" />
+              ) : url ? <video src={url} muted /> : (
                 <span className="tray-file"><FileText size={22} /><small className="ellipsis">{file.name}</small><small>{fileSize(file.size)}</small></span>
               )}
               <button className="tray-remove" aria-label="Remover" onClick={() => {
@@ -303,6 +335,23 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
           ))}
           <button className="tray-add" onClick={() => fileRef.current?.click()} aria-label="Adicionar mais arquivos">+</button>
         </div>
+      )}
+
+      {editingImage !== null && files[editingImage] && (
+        <ImageEditor
+          file={files[editingImage].file}
+          onCancel={() => setEditingImage(null)}
+          onSave={(edited) => {
+            const index = editingImage;
+            setFiles((current) => current.map((item, itemIndex) => {
+              if (itemIndex !== index) return item;
+              if (item.url) URL.revokeObjectURL(item.url);
+              return { file: edited, url: URL.createObjectURL(edited) };
+            }));
+            setEditingImage(null);
+            inputRef.current?.focus();
+          }}
+        />
       )}
 
       <ScheduledBar token={token} conversationId={conversationId} version={scheduledVersion} toast={toast} />
@@ -324,7 +373,7 @@ const Composer = forwardRef(function Composer({ startDialog = null, onDialogStar
           initialText={text}
           onScheduled={() => {
             setText("");
-            drafts.delete(conversationId);
+            drafts.clear(conversationId);
             setScheduledVersion((value) => value + 1);
           }}
           onClose={() => setDialog(null)}
